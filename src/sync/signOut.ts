@@ -6,7 +6,7 @@ import { readStable } from "@/game/useStable";
 import { forgetProfile, type DeviceIdentity } from "./db";
 import { activeProfile, legacyProfile } from "./profileScope";
 import { flush } from "./outbox";
-import { toBackup, readBackupBase } from "./useProgressSync";
+import { noteSave, ownSavedAt, readBackupBase, toBackup } from "./useProgressSync";
 
 /**
  * How long each network step may take. Convex queues a call made while
@@ -59,13 +59,16 @@ export async function signOutDevice(identity: DeviceIdentity | null, parentToken
       if (stable.savedAt > 0) {
         const base = readBackupBase();
         if (!base) throw new Error("Open the game to finish backing up before signing out");
-        const result = await withinTime(
-          convex.mutation(api.progress.save, {
-            ...credentials,
-            progress: toBackup(stable, currentLevel()),
-            baseRevision: base.revision,
-          }),
+        const progress = toBackup(stable, currentLevel());
+        const upload = (baseRevision: number | null) => withinTime(
+          convex!.mutation(api.progress.save, { ...credentials, progress, baseRevision, saveId: noteSave(stable.savedAt) }),
         );
+        let result = await upload(base.revision);
+        // Up against our own earlier save, whose reply never arrived: carry on from it.
+        if (result.status === "conflict" && result.progress && result.parentBase === undefined &&
+            ownSavedAt(result.saveId) !== null) {
+          result = await upload(result.revision);
+        }
         if (result.status !== "ok") throw new Error("Game not backed up");
       }
     } catch (error) {
@@ -86,6 +89,14 @@ export async function signOutDevice(identity: DeviceIdentity | null, parentToken
     }
   }
 
+  await wipeDevice(identity);
+}
+
+/**
+ * Takes one child's data off this device and starts over. Nothing is sent
+ * first: for a profile that is deleted there is nowhere to send it.
+ */
+export async function wipeDevice(identity: DeviceIdentity | null): Promise<void> {
   const profileId = identity?.profileId ?? activeProfile();
   try {
     await forgetProfile(profileId);

@@ -1,12 +1,56 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath, URL } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+/**
+ * Code the child's tablet never runs: the dashboards and the QR reader. Left
+ * out of the precache, since an old tablet would download, store and
+ * re-download them with every release. They are cached on first use instead.
+ */
+const ON_DEMAND = /\/src\/(parent\/ParentRoute|admin\/AdminRoute)\.tsx|\/node_modules\/.*\bjsqr\b/;
+
+/**
+ * Finds every chunk reachable only through ON_DEMAND. Walking the import graph
+ * rather than matching file names also catches chunks the two dashboards share,
+ * whatever the bundler decides to call them.
+ */
+function offlineChunks(): { plugin: Plugin; isOnDemand: (url: string) => boolean } {
+  const onDemand = new Set<string>();
+  return {
+    isOnDemand: (url) => onDemand.has(url),
+    plugin: {
+      name: "offline-chunks",
+      generateBundle(_options, bundle) {
+        const chunks = Object.values(bundle).filter((item) => item.type === "chunk");
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const needed = new Set<string>();
+        const visit = (name: string) => {
+          const chunk = byName.get(name);
+          if (!chunk || needed.has(name)) return;
+          needed.add(name);
+          for (const css of (chunk as { viteMetadata?: { importedCss: Set<string> } }).viteMetadata?.importedCss ?? []) needed.add(css);
+          chunk.imports.forEach(visit);
+          for (const next of chunk.dynamicImports) {
+            const id = byName.get(next)?.facadeModuleId?.replaceAll("\\", "/") ?? "";
+            if (!ON_DEMAND.test(id)) visit(next);
+          }
+        };
+        for (const chunk of chunks) if (chunk.isEntry) visit(chunk.fileName);
+        onDemand.clear();
+        for (const chunk of chunks) if (!needed.has(chunk.fileName)) onDemand.add(chunk.fileName);
+      },
+    },
+  };
+}
+
+const offline = offlineChunks();
+
 export default defineConfig({
   plugins: [
+    offline.plugin,
     react(),
     tailwindcss(),
     VitePWA({
@@ -35,7 +79,24 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-        // Keep the entire installed version available, including unopened dashboards.
+        // No Vietnamese in the app; its font files would only take up space.
+        globIgnores: ["**/node_modules/**/*", "**/nunito-vietnamese-*"],
+        // The whole game is kept for offline play; the dashboards are not.
+        manifestTransforms: [
+          (entries) => ({ manifest: entries.filter((entry) => !offline.isOnDemand(entry.url)), warnings: [] }),
+        ],
+        runtimeCaching: [
+          {
+            // File names carry a hash, so a cached copy is never out of date.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith("/assets/"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "on-demand-assets",
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
         // Recovery also runs in the worker, so it can repair tabs with older app code.
         importScripts: ["/sw-recovery.js"],
         // The Convex websocket must never be intercepted by the service worker;

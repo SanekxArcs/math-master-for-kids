@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "@/engine";
-import { suggest, weeks, type Day, type SuggestionInput } from "./suggestions";
+import { NO_ANSWERS, suggest, weeks, type Day, type SuggestionInput } from "./suggestions";
 
 const NOW = new Date(2026, 8, 25, 18, 0).getTime();
 const DAY = 86_400_000;
@@ -17,15 +17,15 @@ function daily(thisWeek: { total: number; correct: number }, lastWeek = { total:
 
 function input(overrides: Partial<SuggestionInput> = {}): SuggestionInput {
   return {
-    daily: daily({ total: 0, correct: 0 }),
-    byOperation: {},
-    averageMs: 3000,
+    tuned: NO_ANSWERS,
     lastPlayedAt: NOW,
     settings: { ...DEFAULT_SETTINGS, difficulty: "medium", timerEnabled: false },
     now: NOW,
     ...overrides,
   };
 }
+
+const answers = (total: number, correct: number) => ({ ...NO_ANSWERS, total, correct, averageMs: 3000 });
 
 const kinds = (overrides: Partial<SuggestionInput>) => suggest(input(overrides)).map((s) => s.kind);
 
@@ -45,22 +45,22 @@ describe("parent suggestions", () => {
   });
 
   it("offers one step harder for a strong week, and one step easier for a hard one", () => {
-    const strong = suggest(input({ daily: daily({ total: 40, correct: 38 }) }));
+    const strong = suggest(input({ tuned: answers(40, 38) }));
     expect(strong[0]).toMatchObject({ kind: "harder", patch: { difficulty: "hard" } });
 
-    const tough = suggest(input({ daily: daily({ total: 30, correct: 12 }) }));
+    const tough = suggest(input({ tuned: answers(30, 12) }));
     expect(tough.find((s) => s.kind === "easier")?.patch).toEqual({ difficulty: "easy" });
   });
 
   it("waits for enough answers before judging", () => {
-    expect(kinds({ daily: daily({ total: 8, correct: 8 }) })).toEqual(["allGood"]);
+    expect(kinds({ tuned: answers(8, 8) })).toEqual(["allGood"]);
   });
 
   it("points at the operation clearly behind the others", () => {
     const result = suggest(
       input({
         settings: { ...DEFAULT_SETTINGS, ops: ["add", "mul"], timerEnabled: false },
-        byOperation: { add: { correct: 18, total: 20 }, mul: { correct: 5, total: 20 } },
+        tuned: { ...answers(40, 23), byOperation: { add: { correct: 18, total: 20 }, mul: { correct: 5, total: 20 } } },
       }),
     );
     expect(result.find((s) => s.kind === "weakOp")).toMatchObject({ params: { op: "mul", accuracy: 25 }, patch: { ops: ["mul"] } });
@@ -68,7 +68,7 @@ describe("parent suggestions", () => {
 
   it("offers more time when answers crowd the clock", () => {
     const result = suggest(
-      input({ settings: { ...DEFAULT_SETTINGS, timerEnabled: true, timerSec: 10 }, averageMs: 8500 }),
+      input({ settings: { ...DEFAULT_SETTINGS, timerEnabled: true, timerSec: 10 }, tuned: { ...answers(10, 8), averageMs: 8500 } }),
     );
     expect(result.find((s) => s.kind === "timer")?.patch).toEqual({ timerSec: 15 });
   });

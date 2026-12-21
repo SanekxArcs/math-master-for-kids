@@ -2,6 +2,8 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { loginKey, sessionKey } from "./profiles";
+import { localDay } from "./attempts";
 import { sha256 } from "./sha256.js";
 
 const DAY = 86_400_000;
@@ -93,12 +95,6 @@ export const loginSucceeded = internalMutation({
   },
 });
 
-/** Minutes to add to UTC for the viewer's local day; see parent.ts. */
-function localShift(tzOffsetMinutes: number | undefined): number {
-  const minutes = Math.max(-14 * 60, Math.min(14 * 60, Math.round(tzOffsetMinutes ?? 0)));
-  return -minutes * 60_000;
-}
-
 /**
  * Everything the admin page shows, in one read: headline numbers, a daily
  * activity series, the latest answers across everyone, and a row per user.
@@ -109,8 +105,7 @@ function localShift(tzOffsetMinutes: number | undefined): number {
 export const overview = query({
   args: { token: v.string(), tzOffsetMinutes: v.optional(v.number()) },
   handler: async (ctx, { token, tzOffsetMinutes }) => {
-    const shift = localShift(tzOffsetMinutes);
-    const dayKey = (at: number) => new Date(at + shift).toISOString().slice(0, 10);
+    const dayKey = (at: number) => localDay(at, tzOffsetMinutes);
     // Null rather than a throw: a subscribed query that throws takes the page
     // down, where a session that ran out should just mean "sign in again".
     if (!(await isAdmin(ctx, token))) return null;
@@ -222,7 +217,7 @@ export const overview = query({
   },
 });
 
-/** Deletes up to BATCH of a profile's answers and fact stats; says whether any are left. */
+/** Deletes up to BATCH of a profile's answers, fact stats and daily totals; says whether any are left. */
 export async function purgeHistory(ctx: MutationCtx, profileId: Id<"profiles">): Promise<boolean> {
   const attempts = await ctx.db
     .query("attempts")
@@ -234,7 +229,12 @@ export async function purgeHistory(ctx: MutationCtx, profileId: Id<"profiles">):
     .withIndex("by_profile_fact", (q) => q.eq("profileId", profileId))
     .take(BATCH);
   for (const row of facts) await ctx.db.delete(row._id);
-  return attempts.length === BATCH || facts.length === BATCH;
+  const days = await ctx.db
+    .query("dailyStats")
+    .withIndex("by_profile_day", (q) => q.eq("profileId", profileId))
+    .take(BATCH);
+  for (const row of days) await ctx.db.delete(row._id);
+  return attempts.length === BATCH || facts.length === BATCH || days.length === BATCH;
 }
 
 /**
@@ -256,6 +256,10 @@ export async function deleteProfileRows(ctx: MutationCtx, profileId: Id<"profile
     .withIndex("by_profile_token", (q) => q.eq("profileId", profileId))
     .collect();
   for (const row of linked) await ctx.db.delete(row._id);
+  for (const key of [loginKey(profileId), sessionKey(profileId)]) {
+    const guard = await ctx.db.query("loginGuards").withIndex("by_key", (q) => q.eq("key", key)).unique();
+    if (guard) await ctx.db.delete(guard._id);
+  }
   await ctx.db.delete(profileId);
 }
 

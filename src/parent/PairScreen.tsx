@@ -13,13 +13,14 @@ import { useI18n } from "@/i18n/useI18n";
 interface PairScreenProps {
   onSubmit: (pairCode: string, pin: string) => Promise<boolean>;
   error: TranslationKey | null;
+  errorVars?: Record<string, number> | undefined;
   busy: boolean;
   /** Filled in when the dashboard is opened on the child's own device. */
   knownCode?: string | null;
   onBack?: () => void;
 }
 
-export function PairScreen({ onSubmit, error, busy, knownCode, onBack }: PairScreenProps) {
+export function PairScreen({ onSubmit, error, errorVars, busy, knownCode, onBack }: PairScreenProps) {
   const { t } = useI18n();
   // Arriving from a scanned QR code: its code wins over this device's own.
   const [params] = useSearchParams();
@@ -109,7 +110,7 @@ export function PairScreen({ onSubmit, error, busy, knownCode, onBack }: PairScr
             transition={{ duration: 0.4 }}
             className="rounded-lg bg-wrong/10 px-3 py-2 text-sm font-bold text-wrong"
           >
-            {t(error)}
+            {t(error, errorVars)}
           </motion.p>
         )}
 

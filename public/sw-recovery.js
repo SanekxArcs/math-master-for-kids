@@ -26,12 +26,13 @@
     const url = new URL(event.request.url);
     if (event.request.method !== "GET" || url.origin !== self.location.origin ||
         !/^\/assets\/[^/]+\.js$/.test(url.pathname) || !event.clientId) return;
-    // Observe failures without competing with Workbox's response handling.
+    // Observe failures without competing with Workbox's response handling. Headers
+    // only: Workbox is already downloading the file itself.
     event.waitUntil((async () => {
       try {
         const cached = await caches.match(event.request);
         if (cached?.ok && /javascript|ecmascript/i.test(cached.headers.get("content-type") ?? "")) return;
-        const response = await fetch(event.request, { cache: "no-store" });
+        const response = await fetch(event.request.url, { method: "HEAD", cache: "no-store" });
         if (response.status === 404 || response.status === 410 ||
             (response.ok && /text\/html/i.test(response.headers.get("content-type") ?? ""))) {
           await refreshClient(await self.clients.get(event.clientId));

@@ -40,6 +40,11 @@ class MathMasterDb extends Dexie {
       meta: "key",
       facts: "id, lastSeenAt",
     });
+    // v3 only adds an index, so answers are sent in the order they were given.
+    // No rows are rewritten.
+    this.version(3).stores({
+      outbox: "clientId, synced, createdAt, [synced+createdAt]",
+    });
   }
 }
 
@@ -78,6 +83,13 @@ export const saveIdentity = async (identity: DeviceIdentity) => {
   await setMeta(profileKey("identity", identity.profileId), identity);
   await setMeta("identity", identity);
 };
+/** The parent made a new pairing code: keep the one shown on this device in step. */
+export async function updatePairCode(profileId: string, pairCode: string): Promise<void> {
+  const current = await getMeta<DeviceIdentity>("identity");
+  if (!current || current.profileId !== profileId || current.pairCode === pairCode) return;
+  await setMeta(profileKey("identity", profileId), { ...current, pairCode });
+  await setMeta("identity", { ...current, pairCode });
+}
 export const clearIdentity = () => setMeta("identity", null);
 
 /** Explicit sign-out removes only this profile; other profiles keep their saves. */

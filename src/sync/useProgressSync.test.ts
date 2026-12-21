@@ -15,7 +15,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("@/lib/convex", () => ({ convex: {} }));
 
-const { useProgressSync, toBackup } = await import("./useProgressSync");
+const { useProgressSync, toBackup, ROUND_SAVE_MS } = await import("./useProgressSync");
 
 const identity = { profileId: "p1", deviceToken: "t1", pairCode: "ABC234", name: "Zosia" };
 const T0 = new Date(2026, 8, 25, 9, 0).getTime();
@@ -305,4 +305,135 @@ it("ignores a delayed cloud snapshot after saving a newer revision", async () =>
   expect(local().inventory).toEqual({ hay: 8 });
   expect(hook.result.current.pending).toBe(false);
   hook.unmount();
+});
+
+const sent = (call: number) => save.mock.calls[call]?.[0] as { saveId: string; baseRevision: number; progress: Stable };
+
+describe("a save whose reply was lost", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0 + 60_000);
+    save.mockReset();
+    save.mockResolvedValue({ status: "ok", applied: true, revision: 9 });
+    remote.value = { ...backup(), revision: 7 };
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Buys something; the server stores it as revision 8, but the reply never arrives. */
+  async function loseReply() {
+    save.mockRejectedValueOnce(new Error("network"));
+    const hook = renderHook(() => useProgressSync(identity));
+    act(() => updateStable((s) => ({ ...s, coins: 50 })));
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.failed).toBe(true);
+    const stored = { progress: sent(0).progress, revision: 8, saveId: sent(0).saveId };
+    save.mockResolvedValueOnce({ status: "conflict", ...stored });
+    return { hook, stored };
+  }
+
+  it("is recognised on the next try, without a conflict or another upload", async () => {
+    const { hook } = await loseReply();
+    await act(async () => vi.advanceTimersByTime(31_000));
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(hook.result.current.conflict).toBeNull();
+    expect(hook.result.current.pending).toBe(false);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(local().coins).toBe(50);
+    hook.unmount();
+  });
+
+  it("is built upon when the child played on in the meantime", async () => {
+    const { hook } = await loseReply();
+    act(() => { vi.advanceTimersByTime(10); updateStable((s) => ({ ...s, coins: 40 })); });
+    await act(async () => vi.advanceTimersByTime(1000));
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(hook.result.current.conflict).toBeNull();
+    expect(sent(2)).toMatchObject({ baseRevision: 8, progress: { coins: 40 } });
+    expect(hook.result.current.pending).toBe(false);
+    hook.unmount();
+  });
+
+  it("is recognised after the app was closed and played offline", async () => {
+    const { hook, stored } = await loseReply();
+    hook.unmount();
+    save.mockReset();
+    save.mockResolvedValue({ status: "ok", applied: true, revision: 9 });
+    vi.advanceTimersByTime(10);
+    updateStable((s) => ({ ...s, coins: 30 }));
+    remote.value = { status: "ok", ...stored };
+    const again = renderHook(() => useProgressSync(identity));
+    expect(again.result.current.conflict).toBeNull();
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(sent(0)).toMatchObject({ baseRevision: 8, progress: { coins: 30 } });
+    again.unmount();
+  });
+
+  it("still asks when the stored save is another device's", async () => {
+    const { hook } = await loseReply();
+    save.mockReset();
+    save.mockResolvedValue({ status: "conflict", progress: backup().progress, revision: 8, saveId: "tablet:1" });
+    await act(async () => vi.advanceTimersByTime(31_000));
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(hook.result.current.conflict?.revision).toBe(8);
+    hook.unmount();
+  });
+});
+
+describe("saving in the middle of a round", () => {
+  const round = (correct: number) => writeSession({
+    score: { rawPoints: correct * 10, goodStreak: correct, badStreak: 0, bestStreak: correct, correct, wrong: 0 },
+    won: false, lost: false, stopped: false, halfHalfReadyAt: 0, question: null,
+    usedHalfHalf: false, usedVisualHint: false, hidden: [], savedAt: Date.now(),
+  });
+  const answer = (correct: number) => act(() => {
+    vi.advanceTimersByTime(3000);
+    round(correct);
+    updateStable((s) => ({ ...s }));
+  });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0 + 60_000);
+    save.mockReset();
+    save.mockResolvedValue({ status: "ok", applied: true, revision: 5 });
+    remote.value = { ...backup(), revision: 4 };
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("sends answers together, and a purchase at once", async () => {
+    const hook = renderHook(() => useProgressSync(identity));
+    for (let i = 1; i <= 5; i++) answer(i);
+    expect(save).not.toHaveBeenCalled();
+    expect(hook.result.current.midRound).toBe(true);
+    // Counted from the first answer, so steady play does not put it off.
+    await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS - 12_000));
+    expect(save).toHaveBeenCalledTimes(1);
+    answer(6);
+    act(() => { vi.advanceTimersByTime(10); updateStable((s) => ({ ...s, coins: 1 })); });
+    await act(async () => vi.advanceTimersByTime(400));
+    expect(save).toHaveBeenCalledTimes(2);
+    hook.unmount();
+  });
+
+  it("sends what is waiting when the page is left", async () => {
+    const hook = renderHook(() => useProgressSync(identity));
+    answer(1);
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    expect(save).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+
+  it("takes in a holiday switched on by the parent without a conflict", async () => {
+    const hook = renderHook(() => useProgressSync(identity));
+    answer(1);
+    remote.value = { ...backup({ pets: [{ ...newPet("horse", "Bella", T0), vacation: true }], savedAt: T0 + 5 }), revision: 5, parentBase: 4 };
+    hook.rerender();
+    expect(hook.result.current.conflict).toBeNull();
+    expect(local().pets[0]?.vacation).toBe(true);
+    expect(readSession()?.score.correct).toBe(1);
+    await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS));
+    expect(sent(0)).toMatchObject({ baseRevision: 5, progress: { pets: [{ vacation: true }] } });
+    hook.unmount();
+  });
 });

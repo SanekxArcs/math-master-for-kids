@@ -11,10 +11,26 @@ import {
   getSettingsMirror,
   saveIdentity,
   saveSettingsMirror,
+  updatePairCode,
   type DeviceIdentity,
 } from "./db";
 import { enqueue, flush, pendingCount } from "./outbox";
 import { activeProfile } from "./profileScope";
+import { translate, isLang } from "@/i18n/translations";
+
+const PERSIST_KEY = "math_master_persist_asked";
+
+/**
+ * Asks the browser, once, not to evict this device's save when space runs
+ * low. An old tablet is always low on space.
+ */
+export function keepStorage(): void {
+  try {
+    if (localStorage.getItem(PERSIST_KEY)) return;
+    localStorage.setItem(PERSIST_KEY, "1");
+    void navigator.storage?.persist?.().catch(() => undefined);
+  } catch { /* storage unavailable */ }
+}
 
 /** `undefined` while IndexedDB is still being read, `null` when unclaimed. */
 export type IdentityState = DeviceIdentity | null | undefined;
@@ -38,6 +54,8 @@ export function useDeviceIdentity() {
     let cancelled = false;
     void getIdentity().then((stored) => {
       if (!cancelled) setIdentity(stored);
+      // Devices linked before this was asked for.
+      if (stored) keepStorage();
     });
     return () => {
       cancelled = true;
@@ -47,6 +65,8 @@ export function useDeviceIdentity() {
   const claim = useCallback(
     async (name: string, pin: string, locale: string, avatarEmoji: string) => {
       if (!convex) throw new Error("No backend configured");
+      // Shown as it is by the setup form. The server insists on it too.
+      if (!/^\d{6,8}$/.test(pin)) throw new Error(translate(isLang(locale) ? locale : "pl", "pinTooShort"));
 
       const created = await convex.action(api.secure.createProfile, {
         name,
@@ -82,6 +102,7 @@ export function useDeviceIdentity() {
       name: linked.name,
     };
     await saveIdentity(next);
+    keepStorage();
     setIdentity(next);
     return next;
   }, []);
@@ -102,6 +123,10 @@ export function useSyncedSettings(identity: IdentityState): {
   locale: string | null;
   /** The server no longer recognises this device's profile. */
   unlinked: boolean;
+  /** Stopped by the owner, and maybe only for now: the credentials are kept. */
+  blocked: boolean;
+  /** The profile's current pairing code, once the server has said. */
+  pairCode: string | null;
 } {
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [locale, setLocale] = useState<string | null>(null);
@@ -146,7 +171,13 @@ export function useSyncedSettings(identity: IdentityState): {
     void saveSettingsMirror(next);
   }, [remote]);
 
-  return { settings, locale, unlinked: remote?.status === "unlinked" };
+  const pairCode = remote?.status === "ok" ? remote.pairCode ?? null : null;
+  useEffect(() => {
+    if (identity && pairCode) void updatePairCode(identity.profileId, pairCode);
+  }, [identity, pairCode]);
+
+  return { settings, locale, pairCode,
+    unlinked: remote?.status === "unlinked", blocked: remote?.status === "blocked" };
 }
 
 export interface SyncStatus {

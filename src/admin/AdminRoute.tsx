@@ -43,7 +43,7 @@ export interface AdminSession {
 
 function readSession(): AdminSession | null {
   try {
-    const parsed = JSON.parse(localStorage.getItem(KEY) ?? "null") as AdminSession | null;
+    const parsed = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as AdminSession | null;
     return parsed && typeof parsed.token === "string" && parsed.expiresAt > Date.now() ? parsed : null;
   } catch {
     return null;
@@ -60,8 +60,10 @@ export function AdminRoute() {
 
   useEffect(() => {
     try {
-      if (session) localStorage.setItem(KEY, JSON.stringify(session));
-      else localStorage.removeItem(KEY);
+      // This tab only. Older versions kept it for every tab, so clear that copy.
+      localStorage.removeItem(KEY);
+      if (session) sessionStorage.setItem(KEY, JSON.stringify(session));
+      else sessionStorage.removeItem(KEY);
     } catch {
       /* private mode */
     }

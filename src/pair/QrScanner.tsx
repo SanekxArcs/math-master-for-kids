@@ -67,7 +67,13 @@ function Scanner({ onCode, onClose }: { onCode: (code: string) => void; onClose:
       const Native = (window as unknown as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
       const formats = Native ? await Native.getSupportedFormats?.().catch(() => []) : [];
       const detector = Native && formats?.includes("qr_code") ? new Native({ formats: ["qr_code"] }) : null;
-      const jsQR = detector ? null : (await import("jsqr")).default;
+      // Not kept for offline use until it has been needed once.
+      const jsQR = detector ? null : await import("jsqr").then((module) => module.default, () => null);
+      if (!detector && !jsQR) {
+        for (const track of stream.getTracks()) track.stop();
+        if (!stopped) setProblem("scannerOffline");
+        return;
+      }
       const canvas = document.createElement("canvas");
       const context = canvas.getContext("2d", { willReadFrequently: true });
 

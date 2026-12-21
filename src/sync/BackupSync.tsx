@@ -44,15 +44,15 @@ class QuietBoundary extends Component<{ children: ReactNode; fallback?: ReactNod
   }
 }
 
-type BackupState = Pick<ReturnType<typeof useProgressSync>, "ready" | "restoredVersion" | "pending" | "failed" | "saving" | "saveNow"> & { blocked: boolean };
+type BackupState = Pick<ReturnType<typeof useProgressSync>, "ready" | "restoredVersion" | "pending" | "failed" | "saving" | "saveNow" | "midRound"> & { blocked: boolean };
 
 function Sync({ identity, onChange }: { identity: DeviceIdentity; onChange: (state: BackupState) => void }) {
   const state = useProgressSync(identity);
   const { t } = useI18n();
-  const { ready, restoredVersion, pending, failed, saving, saveNow } = state;
+  const { ready, restoredVersion, pending, failed, saving, saveNow, midRound } = state;
   useEffect(() => {
-    onChange({ ready, restoredVersion, pending, failed, saving, saveNow, blocked: !!state.conflict });
-  }, [ready, restoredVersion, pending, failed, saving, saveNow, state.conflict, onChange]);
+    onChange({ ready, restoredVersion, pending, failed, saving, saveNow, midRound, blocked: !!state.conflict });
+  }, [ready, restoredVersion, pending, failed, saving, saveNow, midRound, state.conflict, onChange]);
   return state.conflict ? createPortal(<Backdrop><GameDialog hero={<CloudDownload className="size-10" />}>
     <h2 className="font-display text-2xl font-black">{t("saveConflictTitle")}</h2>
     <p className="my-4 text-sm text-muted-foreground">{t("saveConflictBody")}</p>
@@ -72,7 +72,7 @@ export function BackupSync({ identity, children }: { identity: DeviceIdentity; c
 
 function BackupForProfile({ identity, children }: { identity: DeviceIdentity; children?: ReactNode }) {
   const { t } = useI18n();
-  const [state, setState] = useState<BackupState>({ ready: false, restoredVersion: 0, pending: true, failed: false, blocked: false, saving: false, saveNow: null });
+  const [state, setState] = useState<BackupState>({ ready: false, restoredVersion: 0, pending: true, failed: false, blocked: false, saving: false, saveNow: null, midRound: false });
   const [retryVersion, setRetryVersion] = useState(0);
   const onChange = useCallback((next: BackupState) => {
     setState((current) => ({ ...next, ready: current.ready || next.ready,
@@ -89,7 +89,8 @@ function BackupForProfile({ identity, children }: { identity: DeviceIdentity; ch
       <Sync identity={identity} onChange={onChange} />
     </QuietBoundary>
     {ready && !state.blocked ? <>
-    {(state.saving || failed || pending) && <span role={failed ? "alert" : "status"} className="fixed left-1/2 top-1 z-50 -translate-x-1/2 rounded-full bg-background/95 px-3 py-1 text-[10px] font-bold text-muted-foreground shadow-sm">
+    {/* Mid-round saves are routine; a notice for each would sit over the whole game. */}
+    {(failed || (!state.midRound && (state.saving || pending))) && <span role={failed ? "alert" : "status"} className="fixed left-1/2 top-1 z-50 -translate-x-1/2 rounded-full bg-background/95 px-3 py-1 text-[10px] font-bold text-muted-foreground shadow-sm">
       {t(state.saving ? "backupSaving" : failed ? "backupFailed" : "backupPending")}
     </span>}
     <Fragment key={restoredVersion}>{children}</Fragment>
@@ -107,7 +108,7 @@ function BackupForProfile({ identity, children }: { identity: DeviceIdentity; ch
 function BackupUnavailable({ onChange }: { onChange: (state: BackupState) => void }) {
   const { t } = useI18n();
   useEffect(() => {
-    onChange({ ready: readStable().savedAt > 0, restoredVersion: 0, pending: true, failed: true, blocked: false, saving: false, saveNow: null });
+    onChange({ ready: readStable().savedAt > 0, restoredVersion: 0, pending: true, failed: true, blocked: false, saving: false, saveNow: null, midRound: false });
   }, [onChange]);
   return <p role="alert" className="bg-muted p-3 text-center text-sm">{t("backupFailed")}</p>;
 }

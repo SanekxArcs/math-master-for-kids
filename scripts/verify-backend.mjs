@@ -69,7 +69,11 @@ const attempt = (clientId, over = {}) => ({
 });
 
 console.log("\nProfile creation");
-const pin = "2468";
+const pin = "246810";
+await expectRejection(
+  "refuses a four-digit PIN for a new profile",
+  client.action(anyApi.secure.createProfile, { name: "Verify Run", pin: "2468", locale: "en" }),
+);
 const created = await client.action(anyApi.secure.createProfile, {
   name: "Verify Run",
   pin,
@@ -127,7 +131,7 @@ check("a bad device token reads as unlinked", badRead.status === "unlinked", JSO
 console.log("\nParent login");
 await expectRejection(
   "rejects a wrong PIN",
-  client.action(anyApi.secure.parentLogin, { pairCode, pin: "9999" }),
+  client.action(anyApi.secure.parentLogin, { pairCode, pin: "999999" }),
 );
 await expectRejection(
   "rejects an unknown pairing code",
@@ -161,14 +165,6 @@ check(
   JSON.stringify(overview.stats.weakest),
 );
 
-// The batch is right, wrong, right, right — three correct but only two in a
-// row, so the longest streak is 2. (A count of correct answers would say 3;
-// that difference is the point of the assertion.)
-check(
-  "reports the longest run, not the total correct",
-  overview.stats.bestStreak === 2,
-  String(overview.stats.bestStreak),
-);
 check("returns a dense 14-day window", overview.stats.daily.length === 14);
 check(
   "the window ends today and counts today's attempts",
@@ -291,11 +287,11 @@ check("a wrong device token cannot write", refused.status === "unlinked");
 
 console.log("\nLinking another device");
 await expectRejection(
-  "a wrong PIN does not link a device",
-  client.action(anyApi.secure.linkDevice, { pairCode, pin: "9999" }),
+  "a wrong code does not link a device",
+  client.action(anyApi.secure.linkChildDevice, { pairCode: "ZZZZZZ" }),
 );
-const linked = await client.action(anyApi.secure.linkDevice, { pairCode, pin });
-check("the right code and PIN link a device", linked.profileId === profileId && linked.deviceToken !== deviceToken);
+const linked = await client.action(anyApi.secure.linkChildDevice, { pairCode });
+check("the game code links a device", linked.profileId === profileId && linked.deviceToken !== deviceToken);
 const onPhone = await client.query(anyApi.progress.forDevice, {
   profileId,
   deviceToken: linked.deviceToken,

@@ -4,7 +4,9 @@ import { pbkdf2Sync, randomBytes } from "node:crypto";
 import { ConvexError, v } from "convex/values";
 import { action } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { AVATARS, LOCALES, NAME_MAX } from "./auth";
 import { sha256 } from "./sha256.js";
+import type { ActionCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 
 /**
@@ -45,6 +47,25 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** New PINs. Profiles made with four digits keep working until they change it. */
+const NEW_PIN = /^\d{6,8}$/;
+const ANY_PIN = /^\d{4,8}$/;
+
+function pinMatches(profile: { pinHash: string; pinSalt: string }, pin: string): boolean {
+  return ANY_PIN.test(pin) && safeEqual(profile.pinHash, hashPin(pin, profile.pinSalt));
+}
+
+/** For a parent already signed in: checks the PIN again, counting the attempt first. */
+async function confirmPin(ctx: ActionCtx, token: string, pin: string) {
+  const current = await ctx.runQuery(internal.parent.pinForSession, { token });
+  const key = `session:${current.profileId}`;
+  const wait: number = await ctx.runMutation(internal.profiles.countAttempt, { key });
+  if (wait > 0) throw new ConvexError(`TOO_MANY_TRIES:${wait}`);
+  if (!pinMatches(current, pin)) throw new ConvexError("The current PIN is not right");
+  await ctx.runMutation(internal.profiles.pinAccepted, { key });
+  return current;
+}
+
 /**
  * Creates a kid profile and returns the two credentials the app then holds: the
  * pairing code a parent types on another machine, and the device token this
@@ -61,8 +82,13 @@ export const createProfile = action({
     ctx,
     args,
   ): Promise<{ profileId: Id<"profiles">; pairCode: string; deviceToken: string }> => {
-    if (!/^\d{4,8}$/.test(args.pin)) throw new ConvexError("PIN must be 4 to 8 digits");
-    if (args.name.trim().length === 0) throw new ConvexError("Name is required");
+    if (!NEW_PIN.test(args.pin)) throw new ConvexError("PIN must be 6 to 8 digits");
+    const name = args.name.trim().slice(0, NAME_MAX);
+    if (name.length === 0) throw new ConvexError("Name is required");
+    const avatarEmoji = args.avatarEmoji ?? "🦊";
+    if (!AVATARS.includes(avatarEmoji)) throw new ConvexError("Unknown buddy");
+    const locale = args.locale ?? "pl";
+    if (!LOCALES.includes(locale)) throw new ConvexError("Unsupported language");
 
     const pinSalt = randomBytes(16).toString("base64");
     const pinHash = hashPin(args.pin, pinSalt);
@@ -73,13 +99,13 @@ export const createProfile = action({
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const { profileId, pairCode } = await ctx.runMutation(internal.profiles.insert, {
-          name: args.name.trim(),
-          avatarEmoji: args.avatarEmoji ?? "🦊",
+          name,
+          avatarEmoji,
           pairCode: generatePairCode(),
           pinHash,
           pinSalt,
           deviceTokenHash: sha256(deviceToken),
-          locale: args.locale ?? "pl",
+          locale,
         });
         return { profileId, pairCode, deviceToken };
       } catch (error) {
@@ -110,15 +136,22 @@ export const parentLogin = action({
     name: string;
     expiresAt: number;
   }> => {
-    const profile = await ctx.runQuery(internal.profiles.findByPairCode, {
-      pairCode: pairCode.trim().toUpperCase(),
-    });
-
-    // Identical rejection either way, so probing codes cannot be told apart
-    // from probing PINs.
-    if (!profile || !safeEqual(profile.pinHash, hashPin(pin, profile.pinSalt))) {
+    const code = pairCode.trim().toUpperCase();
+    // Neither could ever match, so there is nothing to count or to work out.
+    if (code.length !== 6 || !ANY_PIN.test(pin)) {
       throw new ConvexError("That pairing code and PIN do not match");
     }
+    const { waitMinutes, key, profile } = await ctx.runMutation(internal.profiles.beginParentLogin, {
+      pairCode: code,
+    });
+    if (waitMinutes > 0) throw new ConvexError(`TOO_MANY_TRIES:${waitMinutes}`);
+
+    // Identical rejection either way, and the same work done, so probing codes
+    // cannot be told apart from probing PINs.
+    if (!pinMatches(profile ?? { pinHash: "", pinSalt: "nobody" }, pin) || !profile) {
+      throw new ConvexError("That pairing code and PIN do not match");
+    }
+    await ctx.runMutation(internal.profiles.pinAccepted, { key });
 
     if (profile.blocked) throw new ConvexError("ACCOUNT_BLOCKED");
     const token = generateToken();
@@ -190,11 +223,8 @@ export const changeAdminPassword = action({
 export const changePin = action({
   args: { token: v.string(), currentPin: v.string(), newPin: v.string() },
   handler: async (ctx, { token, currentPin, newPin }): Promise<void> => {
-    if (!/^\d{4,8}$/.test(newPin)) throw new ConvexError("PIN must be 4 to 8 digits");
-    const current = await ctx.runQuery(internal.parent.pinForSession, { token });
-    if (!safeEqual(current.pinHash, hashPin(currentPin, current.pinSalt))) {
-      throw new ConvexError("The current PIN is not right");
-    }
+    if (!NEW_PIN.test(newPin)) throw new ConvexError("PIN must be 6 to 8 digits");
+    const current = await confirmPin(ctx, token, currentPin);
     const pinSalt = randomBytes(16).toString("base64");
     await ctx.runMutation(internal.parent.setPin, {
       profileId: current.profileId,
@@ -206,31 +236,28 @@ export const changePin = action({
 });
 
 /**
- * Puts an existing profile back on a device: the tablet whose site data was
- * cleared, or a second one. The same pairing code and PIN as the dashboard,
- * because this hands out a device token — enough to write to the child's
- * history and read their progress.
+ * A new pairing code, for when the old one has got around. It stops the old
+ * code from linking anything new; devices already linked hold their own tokens
+ * and keep working.
  */
-export const linkDevice = action({
-  args: { pairCode: v.string(), pin: v.string() },
-  handler: async (
-    ctx,
-    { pairCode, pin },
-  ): Promise<{ profileId: Id<"profiles">; pairCode: string; deviceToken: string; name: string }> => {
-    const profile = await ctx.runQuery(internal.profiles.findByPairCode, {
-      pairCode: pairCode.trim().toUpperCase(),
-    });
-    if (!profile || !safeEqual(profile.pinHash, hashPin(pin, profile.pinSalt))) {
-      throw new ConvexError("That pairing code and PIN do not match");
+export const newPairCode = action({
+  args: { token: v.string() },
+  handler: async (ctx, { token }): Promise<{ pairCode: string }> => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const pairCode = generatePairCode();
+      const taken: boolean = await ctx.runMutation(internal.parent.setPairCode, { token, pairCode });
+      if (!taken) return { pairCode };
     }
+    throw new ConvexError("Could not allocate a pairing code, please try again");
+  },
+});
 
-    if (profile.blocked) throw new ConvexError("ACCOUNT_BLOCKED");
-    const deviceToken = generateToken();
-    await ctx.runMutation(internal.profiles.addDevice, {
-      profileId: profile._id,
-      tokenHash: sha256(deviceToken),
-    });
-    return { profileId: profile._id, pairCode: profile.pairCode, deviceToken, name: profile.name };
+/** The parent deleting their child's profile and all its data. PIN and typed name, both. */
+export const deleteChild = action({
+  args: { token: v.string(), pin: v.string(), confirmName: v.string() },
+  handler: async (ctx, { token, pin, confirmName }): Promise<void> => {
+    await confirmPin(ctx, token, pin);
+    await ctx.runMutation(internal.parent.deleteOwnProfile, { token, confirmName });
   },
 });
 

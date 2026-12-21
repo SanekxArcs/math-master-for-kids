@@ -1,6 +1,10 @@
 import { ConvexError, v } from "convex/values";
-import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { requireParent } from "./auth";
+import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { deleteProfileRows, purgeHistory } from "./admin";
+import { addToDay, emptyDay, localDay } from "./attempts";
+import { AVATARS, LOCALES, NAME_MAX, requireParent } from "./auth";
 import { NEW_STABLE, setVacation } from "../src/engine/pet";
 import { settingsPatchFields } from "./schema";
 import { sha256 } from "./sha256.js";
@@ -35,13 +39,103 @@ export const logout = mutation({
   },
 });
 
+const DAY = 86_400_000;
+/** What the dashboard's figures cover, and what it says they cover. */
+const RANGE_DAYS = 14;
+/** Raw answers read for a profile whose daily totals are not built yet. */
+const SAMPLE = 500;
+
+type DayTotals = ReturnType<typeof emptyDay>;
+
+const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY).toISOString().slice(0, 10);
+
 /**
- * Minutes to add to UTC for the viewer's local day — the browser's
- * `getTimezoneOffset()`, sign flipped. Clamped, since it arrives from the client.
+ * Days of practice, newest first: the range on show, and further back only for
+ * as long as the run of days practised goes on.
+ *
+ * Read from the daily totals once they are complete. Before that — no answer
+ * has arrived since totals were introduced — the same totals are worked out
+ * from the latest raw answers; `capped` then says the range was cut short.
  */
-function localShift(tzOffsetMinutes: number | undefined): number {
-  const minutes = Math.max(-14 * 60, Math.min(14 * 60, Math.round(tzOffsetMinutes ?? 0)));
-  return -minutes * 60_000;
+async function practiceDays(
+  ctx: QueryCtx,
+  profile: Doc<"profiles">,
+  settings: Doc<"settings"> | null,
+  tzOffsetMinutes: number | undefined,
+  now: number,
+) {
+  const today = localDay(now, tzOffsetMinutes);
+  const yesterday = dayBefore(today);
+  const oldest = localDay(now - (RANGE_DAYS - 1) * DAY, tzOffsetMinutes);
+  const days = new Map<string, DayTotals>();
+  let streakDays = 0;
+  // A run counts back from today, or from yesterday, so it is not shown as
+  // broken before today has had a chance.
+  let expected: string | null = null;
+  let broken = false;
+  /** Returns false once nothing further back is of interest. */
+  const take = (day: string, totals: DayTotals): boolean => {
+    if (day >= oldest) days.set(day, totals);
+    if (!broken && day <= today) {
+      if (expected === null ? day === today || day === yesterday : day === expected) {
+        streakDays++;
+        expected = dayBefore(day);
+      } else broken = true;
+    }
+    return !broken || day > oldest;
+  };
+
+  if (profile.statsReady) {
+    let read = 0;
+    const rows = ctx.db
+      .query("dailyStats")
+      .withIndex("by_profile_day", (q) => q.eq("profileId", profile._id))
+      .order("desc");
+    for await (const row of rows) if (!take(row.day, row) || ++read >= 366) break;
+    return { days, streakDays, today, capped: false };
+  }
+
+  const recent = await ctx.db
+    .query("attempts")
+    .withIndex("by_profile_created", (q) => q.eq("profileId", profile._id))
+    .order("desc")
+    .take(SAMPLE);
+  const built = new Map<string, DayTotals>();
+  for (const attempt of recent) {
+    const day = localDay(attempt.createdAt, tzOffsetMinutes);
+    let totals = built.get(day);
+    if (!totals) built.set(day, (totals = emptyDay()));
+    addToDay(totals, attempt, settings);
+  }
+  for (const [day, totals] of built) take(day, totals);
+  const last = recent.at(-1);
+  return {
+    days, streakDays, today,
+    capped: recent.length === SAMPLE && last !== undefined && localDay(last.createdAt, tzOffsetMinutes) >= oldest,
+  };
+}
+
+/** This week's answers at the difficulty now set, and only since it was set. */
+function tunedTotals(week: DayTotals[], settings: Doc<"settings"> | null) {
+  const byOperation: Record<string, { correct: number; total: number }> = {};
+  let total = 0;
+  let correct = 0;
+  let ms = 0;
+  const changedAt = settings?.difficultyChangedAt;
+  for (const day of week) {
+    const groups = changedAt === undefined
+      ? Object.entries(day.groups).filter(([key]) => key.endsWith(`:${settings?.difficulty}`))
+      : day.since?.at === changedAt ? Object.entries(day.since.groups) : [];
+    for (const [key, group] of groups) {
+      const op = (byOperation[key.split(":")[0] as string] ??= { correct: 0, total: 0 });
+      op.total += group.total;
+      op.correct += group.correct;
+      total += group.total;
+      correct += group.correct;
+      ms += group.ms;
+    }
+  }
+  return { total, correct, averageMs: total === 0 ? 0 : Math.round(ms / total), byOperation };
 }
 
 export const overview = query({
@@ -50,8 +144,6 @@ export const overview = query({
   // on the day before.
   args: { token: v.string(), tzOffsetMinutes: v.optional(v.number()) },
   handler: async (ctx, { token, tzOffsetMinutes }) => {
-    const shift = localShift(tzOffsetMinutes);
-    const localDay = (at: number) => new Date(at + shift).toISOString().slice(0, 10);
     const profile = await requireParent(ctx, token);
 
     const settings = await ctx.db
@@ -59,46 +151,48 @@ export const overview = query({
       .withIndex("by_profile", (q) => q.eq("profileId", profile._id))
       .unique();
 
-    // Bounded on purpose: the dashboard summarises recent practice, and an
-    // unbounded collect() would eventually blow the read limit on a profile
-    // with months of history.
-    const recent = await ctx.db
-      .query("attempts")
-      .withIndex("by_profile_created", (q) => q.eq("profileId", profile._id))
-      .order("desc")
-      .take(500);
-
     const progress = await ctx.db
       .query("progress")
       .withIndex("by_profile", (q) => q.eq("profileId", profile._id))
       .unique();
 
+    const now = Date.now();
+    const { days, streakDays, today, capped } = await practiceDays(ctx, profile, settings, tzOffsetMinutes, now);
+    const last = await ctx.db
+      .query("attempts")
+      .withIndex("by_profile_created", (q) => q.eq("profileId", profile._id))
+      .order("desc")
+      .first();
+
+    // A dense window, oldest first: days with no practice must appear as gaps,
+    // because "they did nothing on Tuesday" is exactly what the parent is
+    // looking for.
+    const window: { day: string; totals: DayTotals }[] = [];
+    for (let day = today; window.length < RANGE_DAYS; day = dayBefore(day)) {
+      window.unshift({ day, totals: days.get(day) ?? emptyDay() });
+    }
+
     const byOperation: Record<string, { correct: number; total: number }> = {};
     const byFact: Record<string, { correct: number; total: number; wrongAnswers: number[] }> = {};
-    const byDay: Record<string, { total: number; correct: number }> = {};
+    let total = 0;
     let correct = 0;
     let totalMs = 0;
-
-    for (const attempt of recent) {
-      if (attempt.isCorrect) correct++;
-      totalMs += attempt.ms;
-
-      const day = localDay(attempt.createdAt);
-      const bucket = (byDay[day] ??= { total: 0, correct: 0 });
-      bucket.total++;
-      if (attempt.isCorrect) bucket.correct++;
-
-      const op = (byOperation[attempt.op] ??= { correct: 0, total: 0 });
-      op.total++;
-      if (attempt.isCorrect) op.correct++;
-
-      // The canonical cell, so a division lands with its multiplication rather
-      // than under its dividend. Older rows predate these fields.
-      const key = `${attempt.op}:${attempt.factA ?? attempt.a}:${attempt.factB ?? attempt.b}`;
-      const fact = (byFact[key] ??= { correct: 0, total: 0, wrongAnswers: [] });
-      fact.total++;
-      if (attempt.isCorrect) fact.correct++;
-      else if (attempt.given !== null) fact.wrongAnswers.push(attempt.given);
+    // Newest first, so the wrong answers listed are the latest ones.
+    for (const { totals } of [...window].reverse()) {
+      total += totals.total;
+      correct += totals.correct;
+      totalMs += totals.ms;
+      for (const [key, group] of Object.entries(totals.groups)) {
+        const op = (byOperation[key.split(":")[0] as string] ??= { correct: 0, total: 0 });
+        op.total += group.total;
+        op.correct += group.correct;
+      }
+      for (const [key, seen] of Object.entries(totals.facts)) {
+        const fact = (byFact[key] ??= { correct: 0, total: 0, wrongAnswers: [] });
+        fact.total += seen.total;
+        fact.correct += seen.correct;
+        fact.wrongAnswers.push(...seen.wrong);
+      }
     }
 
     // The facts worth practising: most-missed first, ties broken by attempts.
@@ -111,29 +205,6 @@ export const overview = query({
       })
       .slice(0, 8)
       .map(([key, stats]) => ({ fact: key, ...stats }));
-
-    // A dense 14-day window: days with no practice must appear as gaps, because
-    // "they did nothing on Tuesday" is exactly what the parent is looking for.
-    const daily: { day: string; total: number; correct: number }[] = [];
-    const today = new Date(Date.now());
-    for (let back = 13; back >= 0; back--) {
-      const day = localDay(today.getTime() - back * 86_400_000);
-      daily.push({ day, ...(byDay[day] ?? { total: 0, correct: 0 }) });
-    }
-
-    // Days in a row with any practice, counting back from today — or from
-    // yesterday, so a streak is not shown as broken before today has had a
-    // chance. Bounded by the sample above, which is plenty for a child.
-    let streakDays = 0;
-    const DAY = 86_400_000;
-    const todayKey = localDay(Date.now());
-    let cursor = byDay[todayKey] ? Date.now() : Date.now() - DAY;
-    for (;;) {
-      const key = localDay(cursor);
-      if (!byDay[key]) break;
-      streakDays++;
-      cursor -= DAY;
-    }
 
     return {
       profile: {
@@ -155,16 +226,21 @@ export const overview = query({
           }
         : null,
       stats: {
-        lastPlayedAt: recent[0]?.createdAt ?? null,
+        lastPlayedAt: last?.createdAt ?? null,
         streakDays,
-        sampled: recent.length,
+        // Every figure below covers the last RANGE_DAYS days, unless `capped`:
+        // then only the latest `sampled` answers of them.
+        rangeDays: RANGE_DAYS,
+        capped,
+        sampled: total,
         correct,
-        accuracy: recent.length === 0 ? 0 : correct / recent.length,
-        averageMs: recent.length === 0 ? 0 : Math.round(totalMs / recent.length),
-        bestStreak: longestStreak(recent),
+        accuracy: total === 0 ? 0 : correct / total,
+        averageMs: total === 0 ? 0 : Math.round(totalMs / total),
         byOperation,
         weakest,
-        daily,
+        daily: window.map(({ day, totals }) => ({ day, total: totals.total, correct: totals.correct, ms: totals.ms })),
+        /** What the suggestions go by. */
+        tuned: tunedTotals(window.slice(-7).map(({ totals }) => totals), settings),
       },
     };
   },
@@ -178,7 +254,7 @@ export const history = query({
   },
   handler: async (ctx, { token, limit, before }) => {
     const profile = await requireParent(ctx, token);
-    const take = Math.min(limit ?? 50, 200);
+    const take = Math.max(1, Math.min(Math.floor(limit ?? 50), 200));
 
     const rows = await ctx.db
       .query("attempts")
@@ -230,8 +306,6 @@ export const tables = query({
   },
 });
 
-const AVATARS = ["🦊", "🐼", "🦁", "🐸", "🦄", "🐙", "🐝", "🦖"];
-
 /** The child's name and buddy, as shown in the game and on this dashboard. */
 export const updateProfile = mutation({
   args: { token: v.string(), name: v.optional(v.string()), avatarEmoji: v.optional(v.string()) },
@@ -239,7 +313,7 @@ export const updateProfile = mutation({
     const profile = await requireParent(ctx, token);
     const patch: { name?: string; avatarEmoji?: string } = {};
     if (name !== undefined) {
-      const trimmed = name.trim().slice(0, 24);
+      const trimmed = name.trim().slice(0, NAME_MAX);
       if (trimmed.length === 0) throw new ConvexError("Name is required");
       patch.name = trimmed;
     }
@@ -261,10 +335,9 @@ export const pinForSession = internalQuery({
 });
 
 /**
- * Stores a new PIN and signs out every other dashboard session, and every
- * device that was linked with the old PIN: a PIN is changed because someone
- * else might know it, and a linked device is exactly what knowing it buys.
- * The device that created the profile holds its own token and keeps working.
+ * Stores a new PIN and signs out every other dashboard session. The child's
+ * devices stay linked: they were linked with the game code, not the PIN, and
+ * the PIN was never enough to link one.
  */
 export const setPin = internalMutation({
   args: {
@@ -283,11 +356,34 @@ export const setPin = internalMutation({
     for (const session of sessions) {
       if (session.tokenHash !== keep) await ctx.db.delete(session._id);
     }
-    const linked = await ctx.db
-      .query("devices")
-      .withIndex("by_profile_token", (q) => q.eq("profileId", profileId))
-      .collect();
-    for (const device of linked) await ctx.db.delete(device._id);
+  },
+});
+
+/** Swaps the pairing code; true when the new one is already somebody else's. */
+export const setPairCode = internalMutation({
+  args: { token: v.string(), pairCode: v.string() },
+  handler: async (ctx, { token, pairCode }): Promise<boolean> => {
+    const profile = await requireParent(ctx, token);
+    const taken = await ctx.db
+      .query("profiles")
+      .withIndex("by_pairCode", (q) => q.eq("pairCode", pairCode))
+      .unique();
+    if (taken) return true;
+    await ctx.db.patch(profile._id, { pairCode });
+    return false;
+  },
+});
+
+/** Reached only through `secure:deleteChild`, which has checked the PIN again. */
+export const deleteOwnProfile = internalMutation({
+  args: { token: v.string(), confirmName: v.string() },
+  handler: async (ctx, { token, confirmName }): Promise<void> => {
+    const { _id: profileId, name } = await requireParent(ctx, token);
+    if (name.trim() !== confirmName.trim()) throw new ConvexError("NAME_MISMATCH");
+    await deleteProfileRows(ctx, profileId);
+    if (await purgeHistory(ctx, profileId)) {
+      await ctx.scheduler.runAfter(0, internal.admin.purgeRemaining, { profileId });
+    }
   },
 });
 
@@ -297,7 +393,7 @@ export const updateLocale = mutation({
     const profile = await requireParent(ctx, token);
     // Allow-list rather than free text: the value is read straight back as the
     // app's language, and an unknown one would fall through to a blank UI.
-    if (!["pl", "en", "uk"].includes(locale)) {
+    if (!LOCALES.includes(locale)) {
       throw new ConvexError("Unsupported language");
     }
     await ctx.db.patch(profile._id, { locale });
@@ -331,25 +427,13 @@ export const updateSettings = mutation({
 
     await ctx.db.patch(current._id, {
       ...next,
+      ...(next.difficulty !== undefined && next.difficulty !== current.difficulty
+        ? { difficultyChangedAt: Date.now() } : {}),
       updatedAt: Date.now(),
       updatedBy: "parent" as const,
     });
   },
 });
-
-/**
- * Longest run of correct answers in the sample. `recent` is newest-first, but a
- * streak is symmetric, so direction does not matter.
- */
-function longestStreak(recent: { isCorrect: boolean }[]): number {
-  let best = 0;
-  let run = 0;
-  for (const attempt of recent) {
-    run = attempt.isCorrect ? run + 1 : 0;
-    if (run > best) best = run;
-  }
-  return best;
-}
 
 /** Server-side clamps, so a hand-crafted request cannot set limit1 to -5. */
 const LIMITS = {
@@ -372,6 +456,9 @@ export const vacation = mutation({
       owned: pet.owned ?? [], worn: pet.worn ?? {} }));
     const next = setVacation({ ...NEW_STABLE, pets }, on, now);
     await ctx.db.patch(row._id, { pets: next.pets, savedAt: Math.max(now, row.savedAt + 1),
-      updatedAt: now, revision: (row.revision ?? 0) + 1 });
+      updatedAt: now, revision: (row.revision ?? 0) + 1,
+      // Lets a device in the middle of a round add this to its own save,
+      // instead of being asked which of the two games to keep.
+      parentBase: row.parentBase ?? row.revision ?? 0 });
   },
 });

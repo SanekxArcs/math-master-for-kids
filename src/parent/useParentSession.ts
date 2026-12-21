@@ -28,10 +28,17 @@ function read(): ParentSession | null {
   }
 }
 
+/** Minutes to wait when the server refused a PIN after too many tries, else null. */
+export function waitMinutes(cause: unknown): number | null {
+  const match = /TOO_MANY_TRIES:(\d+)/.exec(String(cause));
+  return match ? Number(match[1]) : null;
+}
+
 export function useParentSession() {
   const [session, setSession] = useState<ParentSession | null>(read);
   // A translation key, not a sentence — the caller decides the language.
   const [error, setError] = useState<TranslationKey | null>(null);
+  const [errorVars, setErrorVars] = useState<{ minutes: number }>({ minutes: 0 });
   const [busy, setBusy] = useState(false);
   const logoutMutation = useMutation(api.parent.logout);
 
@@ -86,6 +93,12 @@ export function useParentSession() {
       return true;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
+      const minutes = waitMinutes(message);
+      if (minutes !== null) {
+        setErrorVars({ minutes });
+        setError("pairLocked");
+        return false;
+      }
       // The server deliberately returns the same rejection for a wrong code and
       // a wrong PIN; anything else is a transport problem.
       setError(message.includes("ACCOUNT_BLOCKED") ? "accountBlocked" : message.includes("do not match") ? "pairWrong" : "pairFailed");
@@ -93,6 +106,12 @@ export function useParentSession() {
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  /** The server no longer accepts this session: back to the PIN form, saying why. */
+  const expire = useCallback((reason: TranslationKey) => {
+    setSession(null);
+    setError(reason);
   }, []);
 
   const logout = useCallback(async () => {
@@ -108,5 +127,5 @@ export function useParentSession() {
     }
   }, [session, logoutMutation]);
 
-  return { session, login, logout, error, busy };
+  return { session, login, logout, expire, error, errorVars, busy };
 }

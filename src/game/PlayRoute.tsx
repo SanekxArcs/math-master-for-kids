@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Loader2, Lock } from "lucide-react";
 import { convex } from "@/lib/convex";
 import { isLang } from "@/i18n/translations";
 import { useI18n } from "@/i18n/useI18n";
@@ -11,6 +11,8 @@ import { RestoreForm } from "./SetupScreen";
 import { parsePairCode } from "@/pair/pairLink";
 import { lockParentAccess } from "@/sync/parentAccess";
 import { useLocalSettings } from "./useLocalSettings";
+import { WelcomeCard, WelcomeShell } from "./WelcomeShell";
+import { ghostActionClass } from "./GameDialog";
 
 const PetsScreen = lazy(() => import("@/pets/PetsScreen").then((module) => ({ default: module.PetsScreen })));
 const GameScreen = lazy(() => import("./GameScreen").then((module) => ({ default: module.GameScreen })));
@@ -48,10 +50,10 @@ function SyncedGame({ view }: { view: PlayView }) {
   const { identity, link, unlink } = useDeviceIdentity();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { settings, locale, unlinked } = useSyncedSettings(identity);
+  const { settings, locale, unlinked, blocked, pairCode } = useSyncedSettings(identity);
   const { status, record } = useOutboxSync(identity);
   const { getStats, recordFacts } = useFactStats(identity);
-  const { setLang } = useI18n();
+  const { t, setLang } = useI18n();
 
   // Mastery is updated locally first and synchronously, so the very next
   // question already reflects the answer just given — the outbox catches up
@@ -100,6 +102,20 @@ function SyncedGame({ view }: { view: PlayView }) {
     );
   }
 
+  // Not unlinked: the game, its save and this device's credentials all stay,
+  // and play carries on by itself once the account is unblocked.
+  if (blocked) {
+    return (
+      <WelcomeShell>
+        <WelcomeCard hero={<Lock className="size-10 text-primary" aria-hidden />} className="space-y-4 text-center">
+          <h1 className="font-display text-2xl font-black">{t("adminBlocked")}</h1>
+          <p role="status" className="text-sm text-muted-foreground">{t("accountBlocked")}</p>
+          <Link to="/" className={ghostActionClass}>{t("chooseRoleAgain")}</Link>
+        </WelcomeCard>
+      </WelcomeShell>
+    );
+  }
+
   const screen = view === "pets" ? (
     <PetsScreen />
   ) : (
@@ -108,7 +124,7 @@ function SyncedGame({ view }: { view: PlayView }) {
       onRecord={onRecord}
       syncStatus={status}
       getStats={getStats}
-      pairCode={identity.pairCode}
+      pairCode={pairCode ?? identity.pairCode}
     />
   );
 

@@ -3,7 +3,7 @@ import { save, forDevice } from "../../convex/progress";
 import type { MutationCtx, QueryCtx } from "../../convex/_generated/server";
 import type { Id } from "../../convex/_generated/dataModel";
 
-vi.mock("../../convex/auth", () => ({ checkDevice: vi.fn(async () => ({ _id: "p1" })) }));
+vi.mock("../../convex/auth", () => ({ deviceAccess: vi.fn(async () => ({ status: "ok", profile: { _id: "p1" } })) }));
 
 const snapshot = {
   coins: 99, lastBonusDay: null, pets: [], activeId: null, savedAt: 100, level: 7,
@@ -16,7 +16,7 @@ const read = (forDevice as unknown as {
   _handler: (ctx: QueryCtx, args: typeof credentials) => Promise<unknown>;
 })._handler;
 const write = (save as unknown as {
-  _handler: (ctx: MutationCtx, args: typeof credentials & { progress: typeof snapshot; baseRevision?: number | null }) => Promise<unknown>;
+  _handler: (ctx: MutationCtx, args: typeof credentials & { progress: typeof snapshot; baseRevision?: number | null; saveId?: string }) => Promise<unknown>;
 })._handler;
 const unique = vi.fn();
 const insert = vi.fn();
@@ -83,5 +83,37 @@ describe("progress server snapshots", () => {
       ...credentials, progress: { ...snapshot, savedAt: 101 },
     })).toMatchObject({ status: "ok", revision: 0 });
     expect(patch.mock.calls[0]?.[1]).not.toHaveProperty("revision");
+  });
+});
+
+describe("recognising a save", () => {
+  const row = { ...snapshot, _id: "s1", revision: 8, saveId: "tab:1" };
+  const again = { ...credentials, progress: { ...snapshot, savedAt: 101 }, baseRevision: 7 };
+  beforeEach(() => { vi.clearAllMocks(); unique.mockResolvedValue(row); });
+
+  it("accepts the same save sent twice without storing it again", async () => {
+    expect(await write(context as unknown as MutationCtx, { ...again, saveId: "tab:1" }))
+      .toEqual({ status: "ok", applied: true, revision: 8 });
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("names the stored save in a conflict, so its author can recognise it", async () => {
+    expect(await write(context as unknown as MutationCtx, { ...again, saveId: "tab:2" }))
+      .toMatchObject({ status: "conflict", revision: 8, saveId: "tab:1" });
+  });
+
+  it("stores the name of each save, and clears it for one that has none", async () => {
+    await write(context as unknown as MutationCtx, { ...again, baseRevision: 8, saveId: "tab:2" });
+    expect(patch).toHaveBeenLastCalledWith("s1", expect.objectContaining({ revision: 9, saveId: "tab:2" }));
+    await write(context as unknown as MutationCtx, { ...again, baseRevision: 8 });
+    expect(patch.mock.lastCall?.[1]).toHaveProperty("saveId", undefined);
+  });
+
+  it("does not send a device its own save back, unless the parent changed it", async () => {
+    const ask = (self: string) => read(context as unknown as QueryCtx, { ...credentials, self } as typeof credentials);
+    expect(await ask("tab")).toEqual({ status: "ok", progress: null, revision: 8, saveId: "tab:1", unchanged: true });
+    expect(await ask("other")).toMatchObject({ progress: snapshot, revision: 8 });
+    unique.mockResolvedValue({ ...row, revision: 9, parentBase: 8 });
+    expect(await ask("tab")).toMatchObject({ progress: snapshot, revision: 9, parentBase: 8 });
   });
 });

@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { convex } from "@/lib/convex";
-import type { Pet, Stable } from "@/engine";
-import { parseStable, readStable, restoreStable, useStable } from "@/game/useStable";
+import { setVacation, type Pet, type Stable } from "@/engine";
+import { parseStable, readStable, restoreStable, updateStable, useStable } from "@/game/useStable";
 import { currentLevel, setLevel, useLocalLevel } from "@/game/useLocalLevel";
 import { readSession } from "@/game/useLocalSession";
-import { profileKey } from "./profileScope";
+import { activeProfile, profileKey } from "./profileScope";
 import type { IdentityState } from "./useSync";
 
 function toPet(pet: Pet): Pet {
@@ -40,18 +40,62 @@ export function toBackup(stable: Stable, level: number) {
 
 type ServerResult = Extract<FunctionReturnType<typeof api.progress.forDevice>, { status: "ok" }>;
 type Progress = NonNullable<ServerResult["progress"]>;
-type Remote = { status: "ok"; progress: Progress | null; revision: number | null };
+type Remote = { status: "ok"; progress: Progress | null; revision: number | null;
+  saveId?: string | undefined; parentBase?: number | undefined; unchanged?: boolean | undefined };
 export interface BackupBase { revision: number | null; savedAt: number }
 
-export function readBackupBase(): BackupBase | null {
+/** After something the child would hate to lose: a win, a purchase, a new pet. */
+const SAVE_MS = 300;
+/** Mid-round, when only the score and the question have moved on. */
+export const ROUND_SAVE_MS = 20_000;
+
+/** What decides how soon to save: everything but the state of an unfinished round. */
+function keepsakes(stable: Stable, level: number): string {
+  const round = readSession();
+  return JSON.stringify([{ ...stable, savedAt: 0 }, level, !!round && (round.won || round.lost || round.stopped)]);
+}
+
+const SENT_KEY = "math_master_backup_sent";
+interface SentSave { saveId: string; savedAt: number }
+
+function readSent(profile = activeProfile()): SentSave[] {
   try {
-    const value = JSON.parse(localStorage.getItem(profileKey("math_master_backup_base")) ?? "null");
+    const value = JSON.parse(localStorage.getItem(profileKey(SENT_KEY, profile)) ?? "[]");
+    return Array.isArray(value) ? value : [];
+  } catch { return []; }
+}
+
+/**
+ * Names a save and notes it down before it is sent. If the reply never comes
+ * back, the server's copy still carries the name, and this device knows that
+ * the "other" save it is up against is its own.
+ */
+export function noteSave(savedAt: number, self: string = crypto.randomUUID()): string {
+  const saveId = `${self}:${crypto.randomUUID()}`;
+  try {
+    localStorage.setItem(profileKey(SENT_KEY), JSON.stringify([...readSent().slice(-4), { saveId, savedAt }]));
+  } catch { /* a lost reply then just asks, as before */ }
+  return saveId;
+}
+
+/** The local moment a stored save of our own was taken, or null when it is not ours. */
+export function ownSavedAt(saveId: string | undefined): number | null {
+  return (saveId !== undefined && readSent().find((sent) => sent.saveId === saveId)?.savedAt) || null;
+}
+
+function forgetSent(profile: string): void {
+  try { localStorage.removeItem(profileKey(SENT_KEY, profile)); } catch { /* storage unavailable */ }
+}
+
+export function readBackupBase(profile = activeProfile()): BackupBase | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(profileKey("math_master_backup_base", profile)) ?? "null");
     return value && (value.revision === null || Number.isFinite(value.revision)) && Number.isFinite(value.savedAt)
       ? value as BackupBase : null;
   } catch { return null; }
 }
-function storeBase(base: BackupBase): void {
-  try { localStorage.setItem(profileKey("math_master_backup_base"), JSON.stringify(base)); } catch { /* memory copy still works */ }
+function storeBase(base: BackupBase, profile = activeProfile()): void {
+  try { localStorage.setItem(profileKey("math_master_backup_base", profile), JSON.stringify(base)); } catch { /* memory copy still works */ }
 }
 function archiveLocal(): void {
   localStorage.setItem(profileKey("math_master_recovery_" + Date.now() + "_" + crypto.randomUUID()),
@@ -72,10 +116,16 @@ export function useProgressSync(identity: IdentityState) {
   const initialized = useRef(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
+  // Marks this mount's saves, so the server does not send each one straight back.
+  const [self] = useState(() => crypto.randomUUID());
+  /** `keepsakes` as last backed up; null when this device's changes are of unknown age. */
+  const backedUp = useRef<string | null>(null);
+  const dueAt = useRef<number | null>(null);
   const save = useMutation(api.progress.save);
   const args = identity && convex
     ? { profileId: identity.profileId as Id<"profiles">, deviceToken: identity.deviceToken } : null;
-  const remote = useQuery(api.progress.forDevice, args ?? "skip");
+  const remote = useQuery(api.progress.forDevice, args ? { ...args, self } : "skip") as Remote |
+    { status: "unlinked" | "blocked" } | undefined;
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const remember = useCallback((next: BackupBase) => { storeBase(next); setBase(next); }, []);
@@ -96,13 +146,43 @@ export function useProgressSync(identity: IdentityState) {
     setReady(true);
   }, [remember]);
 
+  /**
+   * Settles a server save that is ahead of ours without asking anyone, when
+   * there is nothing to choose between: it is our own save whose reply was
+   * lost, or ours plus a holiday switched by the parent. False means another
+   * device really did save.
+   */
+  const settle = useCallback((next: Remote): boolean => {
+    const deviceRevision = next.parentBase ?? next.revision;
+    const sentAt = ownSavedAt(next.saveId);
+    const stored = readBackupBase();
+    // Already caught up, by an earlier mount or by the live query.
+    if (stored && stored.revision === next.revision) { remember(stored); return true; }
+    const known = sentAt !== null ? { revision: deviceRevision, savedAt: sentAt }
+      : stored && stored.revision === deviceRevision ? stored : null;
+    if (!known) return false;
+    if (deviceRevision === next.revision) { remember(known); return true; }
+    if (!next.progress) return false;
+    if (readStable().savedAt === known.savedAt) { restore(next.progress, next.revision); return true; }
+    const holiday = next.progress.pets.some((pet) => pet.vacation);
+    updateStable((current) => setVacation(current, holiday, Date.now()));
+    remember({ revision: next.revision, savedAt: -1 });
+    return true;
+  }, [remember, restore]);
+
   // Restore once before play; later cloud changes are checked on save.
   useEffect(() => {
     if (initialized.current || remote?.status !== "ok") return;
     initialized.current = true;
+    // Our own save already came back, before the first restore did.
+    if (remote.unchanged) { settle(remote); setReady(true); return; }
     const local = readStable();
-    const initial = readBackupBase();
-    const legacyRevision = (remote as { revision?: number | null }).revision;
+    let initial = readBackupBase();
+    if (remote.progress && local.savedAt > 0 && initial && initial.revision !== remote.revision) {
+      if (settle(remote)) { setReady(true); return; }
+      initial = readBackupBase();
+    }
+    const legacyRevision = remote.revision as number | null | undefined;
     const revision = legacyRevision ?? (remote.progress ? 0 : null);
     if (!remote.progress) {
       remember({ revision, savedAt: 0 }); setReady(true); return;
@@ -135,50 +215,79 @@ export function useProgressSync(identity: IdentityState) {
     } else {
       setConflict(remote); setReady(true);
     }
-  }, [remote, remember, restore]);
+  }, [remote, remember, restore, settle]);
 
   // Apply parent changes immediately when this device has no unsaved work.
   useEffect(() => {
     if (!ready || !base || !remote || remote.status !== "ok" || !remote.progress ||
         (remote.revision ?? 0) <= (base.revision ?? 0) || inFlight.current || conflict) return;
     if (readStable().savedAt === base.savedAt) restore(remote.progress, remote.revision);
-  }, [ready, base, remote, conflict, restore]);
+    // Mid-round there is nearly always something unsaved; a holiday still lands.
+    else if (remote.parentBase !== undefined && remote.parentBase === base.revision) settle(remote);
+  }, [ready, base, remote, conflict, restore, settle]);
 
   const push = useCallback(async (force = false) => {
     if (!args || !base || conflict || inFlight.current) return;
     const current = readStable();
     if (!force && current.savedAt === base.savedAt) return;
     const snapshot = toBackup(current, currentLevel());
+    const kept = keepsakes(current, currentLevel());
+    // The reply may arrive after a switch to another child's profile.
+    const profile = activeProfile();
+    const saveId = noteSave(snapshot.savedAt, self);
+    dueAt.current = null;
     inFlight.current = true;
     setSaving(true);
     setFailed(false);
     try {
-      const result = await save({ ...args, progress: snapshot, baseRevision: base.revision });
-      if (!mounted.current) return;
+      const result = await save({ ...args, progress: snapshot, baseRevision: base.revision, saveId });
+      if (!mounted.current) {
+        // Nobody is left to tell, but the next mount starts from this revision.
+        const revision = result.status === "ok" && result.applied ? result.revision : undefined;
+        if (revision !== undefined && revision > (readBackupBase(profile)?.revision ?? -1)) {
+          storeBase({ revision, savedAt: snapshot.savedAt }, profile);
+        }
+        return;
+      }
       if (result.status === "conflict") {
-        setConflict({ status: "ok", progress: result.progress, revision: result.revision });
+        const next: Remote = { ...result, status: "ok" };
+        if (!settle(next)) setConflict(next);
       } else if (result.status === "ok" && result.applied) {
+        backedUp.current = kept;
+        forgetSent(profile);
         remember({ revision: result.revision ?? base.revision, savedAt: snapshot.savedAt });
         setFailed(false);
       } else setFailed(true);
     } catch { if (mounted.current) setFailed(true); }
     finally { inFlight.current = false; if (mounted.current) setSaving(false); }
-  }, [args?.profileId, args?.deviceToken, base, conflict, save, remember]);
+  }, [args?.profileId, args?.deviceToken, base, conflict, save, remember, settle, self]);
   const saveNow = useCallback(() => push(true), [push]);
 
+  // Every answer changes the save twice. Those wait and go out together; a
+  // win or a purchase goes at once and takes them along.
+  const kept = useMemo(() => keepsakes(stable, level), [stable, level]);
+  const clean = base !== null && stable.savedAt === base.savedAt;
+  const midRound = !clean && backedUp.current === kept;
+  useEffect(() => { if (clean) backedUp.current = kept; }, [clean, kept]);
+
   useEffect(() => {
-    if (!ready || conflict || !base || stable.savedAt === base.savedAt) return;
-    const id = window.setTimeout(() => void push(), 800);
+    if (!ready || conflict || !base || clean) { dueAt.current = null; return; }
+    const now = Date.now();
+    // Counted from the first unsaved change, so steady play cannot postpone it for ever.
+    dueAt.current = Math.min(dueAt.current ?? Infinity, now + (midRound ? ROUND_SAVE_MS : SAVE_MS));
+    const id = window.setTimeout(() => void push(), Math.max(0, dueAt.current - now));
     return () => window.clearTimeout(id);
-  }, [ready, stable, level, base, retry, conflict, push]);
+  }, [ready, stable, level, base, clean, midRound, retry, conflict, push]);
 
   useEffect(() => {
     const bump = () => setRetry((n) => n + 1);
     const hide = () => { if (document.visibilityState === "hidden") void push(); };
+    const leave = () => void push();
     window.addEventListener("online", bump);
+    window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", hide);
     const id = window.setInterval(bump, 30_000);
-    return () => { window.removeEventListener("online", bump); document.removeEventListener("visibilitychange", hide); window.clearInterval(id); };
+    return () => { window.removeEventListener("online", bump); window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", hide); window.clearInterval(id); };
   }, [push]);
   useEffect(() => {
     if (readStable().savedAt === 0) return;
@@ -200,6 +309,6 @@ export function useProgressSync(identity: IdentityState) {
     } catch { setFailed(true); }
   };
   return { ready, restoredVersion, failed, saving, saveNow: base && !conflict ? saveNow : null,
-    pending: !base || stable.savedAt !== base.savedAt || conflict !== null,
+    pending: !base || !clean || conflict !== null, midRound,
     conflict, chooseCloud, chooseDevice };
 }

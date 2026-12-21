@@ -13,7 +13,7 @@ const read = handler<(ctx: QueryCtx, args: { token: string }) => Promise<unknown
 const block = handler<(ctx: MutationCtx, args: { token: string; profileId: Id<"profiles">; blocked: boolean }) => Promise<void>>(setBlocked);
 function context(credentials: unknown = null, active: unknown = session) {
   const patch = vi.fn(), insert = vi.fn(), remove = vi.fn();
-  const db = { get: vi.fn(async () => ({ _id: id, blocked: true })), patch, insert, delete: remove,
+  const db = { get: vi.fn(async () => ({ _id: id, blocked: true, deviceTokenHash: "x" })), patch, insert, delete: remove,
     query: vi.fn((table: string) => ({ first: async () => credentials,
       withIndex: () => ({ unique: async () => active }), collect: async () => table === "adminSessions" ? [session] : [] })) };
   return { db, patch, insert, remove, ctx: { db } as unknown as MutationCtx };

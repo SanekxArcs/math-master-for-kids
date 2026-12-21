@@ -243,7 +243,7 @@ export function SettingsForm({ token, settings, locale, name }: SettingsFormProp
           <ToggleRow
             id="goal"
             label={t("pointsGoal")}
-            hint={draft.goalEnabled ? t("goalLossHint", { points: -lossLimit(draft.goalTarget) }) : t("goalOffHint")}
+            hint={draft.goalEnabled ? t("goalLossHint", { points: -lossLimit(draft.goalTarget, draft.difficulty) }) : t("goalOffHint")}
             checked={draft.goalEnabled}
             onChange={(value) => set("goalEnabled", value)}
           />
@@ -509,7 +509,7 @@ function SliderField({
               onClick={() => onChange(preset)}
               aria-pressed={value === preset}
               className={cn(
-                "rounded-full border px-2.5 py-0.5 text-xs font-bold tabular-nums transition-colors",
+                "min-h-8 min-w-10 rounded-full border px-3 text-xs font-bold tabular-nums transition-colors",
                 value === preset
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground hover:text-foreground",

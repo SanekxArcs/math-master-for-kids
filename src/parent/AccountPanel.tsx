@@ -2,18 +2,19 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation } from "convex/react";
 import { AnimatePresence, motion, type MotionStyle } from "@/lib/motion";
-import { Check, Copy, KeyRound, Loader2, Lock, LogOut, Smartphone, TriangleAlert, UserRound } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Lock, LogOut, RefreshCw, Smartphone, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import { convex } from "@/lib/convex";
 import { cn } from "@/lib/utils";
-import { useI18n } from "@/i18n/useI18n";
+import { useI18n, type Translate } from "@/i18n/useI18n";
 import { Backdrop, GameDialog, ghostActionClass, primaryActionClass, secondaryActionClass } from "@/game/GameDialog";
 import { fieldClass, labelClass } from "@/game/WelcomeShell";
 import { pendingCount } from "@/sync/outbox";
-import { signOutDevice } from "@/sync/signOut";
-import type { DeviceIdentity } from "@/sync/db";
+import { signOutDevice, wipeDevice } from "@/sync/signOut";
+import { updatePairCode, type DeviceIdentity } from "@/sync/db";
 import { Panel, PanelTitle } from "./ui";
 import { QrCode } from "@/pair/QrCode";
+import { waitMinutes } from "./useParentSession";
 
 const AVATARS = ["🦊", "🐼", "🦁", "🐸", "🦄", "🐙", "🐝", "🦖"];
 
@@ -29,11 +30,12 @@ export function AccountPanel({ token, profile, device, onLeave }: AccountPanelPr
   return (
     <div className="space-y-4">
       <ProfileSection token={token} profile={profile} />
-      <PairingSection pairCode={profile.pairCode} />
+      <PairingSection token={token} profile={profile} />
       <PinSection token={token} />
       <Panel delay={0.12}>
         <SignOutChoices token={token} name={profile.name} device={device} onLeave={onLeave} />
       </Panel>
+      <DeleteSection token={token} name={profile.name} device={device} onLeave={onLeave} />
     </div>
   );
 }
@@ -124,9 +126,23 @@ function ProfileSection({ token, profile }: { token: string; profile: AccountPan
   );
 }
 
-function PairingSection({ pairCode }: { pairCode: string }) {
+function PairingSection({ token, profile }: { token: string; profile: AccountPanelProps["profile"] }) {
   const { t } = useI18n();
+  const { pairCode } = profile;
   const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<"idle" | "asking" | "saving" | "done" | "error">("idle");
+  const renew = async () => {
+    if (!convex) return;
+    setState("saving");
+    try {
+      const next = await convex.action(api.secure.newPairCode, { token });
+      await updatePairCode(profile.id, next.pairCode);
+      setState("done");
+      window.setTimeout(() => setState("idle"), 2500);
+    } catch {
+      setState("error");
+    }
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(pairCode);
@@ -160,8 +176,42 @@ function PairingSection({ pairCode }: { pairCode: string }) {
         <p className="max-w-60 text-xs text-muted-foreground">{t("qrHint")}</p>
         </div>
       </div>
+      <div className="mt-4 border-t border-border/60 pt-3">
+        <p className="text-xs text-muted-foreground">{t("newCodeHint")}</p>
+        {state === "asking" ? (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" onClick={renew} className={cn(secondaryActionClass, "w-auto px-4 py-2 text-sm")}>
+              {t("newCodeConfirm")}
+            </button>
+            <button type="button" onClick={() => setState("idle")} className={cn(ghostActionClass, "w-auto px-3 text-sm")}>
+              {t("cancel")}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setState("asking")}
+            disabled={state === "saving" || state === "done"}
+            className={cn(ghostActionClass, "w-auto px-3", state === "done" && "text-correct")}
+          >
+            {state === "saving" ? <Loader2 className="size-4 animate-spin" aria-hidden />
+              : state === "done" ? <Check className="size-4" strokeWidth={3} aria-hidden />
+              : <RefreshCw className="size-4" aria-hidden />}
+            {t(state === "done" ? "newCodeDone" : "newCode")}
+          </button>
+        )}
+        {state === "error" && <p role="alert" className="mt-1 text-sm font-bold text-wrong">{t("couldNotSave")}</p>}
+      </div>
     </Panel>
   );
+}
+
+/** What went wrong with an action that asks for the current PIN again. */
+function pinError(t: Translate, cause: unknown): string {
+  const minutes = waitMinutes(cause);
+  if (minutes !== null) return t("pairLocked", { minutes });
+  if (String(cause).includes("NAME_MISMATCH")) return t("deleteChildName");
+  return String(cause).includes("current PIN") ? t("pinWrongCurrent") : t("couldNotSave");
 }
 
 function PinSection({ token }: { token: string }) {
@@ -173,7 +223,7 @@ function PinSection({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const digits = (value: string) => value.replace(/\D/g, "").slice(0, 8);
-  const ready = /^\d{4,8}$/.test(current) && /^\d{4,8}$/.test(next) && next === repeat && state !== "saving";
+  const ready = /^\d{4,8}$/.test(current) && /^\d{6,8}$/.test(next) && next === repeat && state !== "saving";
 
   const change = async () => {
     if (!convex || !ready) return;
@@ -188,7 +238,7 @@ function PinSection({ token }: { token: string }) {
       window.setTimeout(() => setState("idle"), 2500);
     } catch (cause) {
       setState("idle");
-      setError(String(cause).includes("current PIN") ? t("pinWrongCurrent") : t("couldNotSave"));
+      setError(pinError(t, cause));
     }
   };
 
@@ -220,6 +270,9 @@ function PinSection({ token }: { token: string }) {
         {field("pin-new", t("newPin"), next, setNext, "new-password")}
         {field("pin-repeat", t("repeat"), repeat, setRepeat, "new-password")}
       </div>
+      {next.length > 0 && next.length < 6 && (
+        <p className="mt-2 text-xs text-muted-foreground">{t("pinTooShort")}</p>
+      )}
       {repeat.length > 0 && next !== repeat && (
         <p className="mt-2 text-xs font-bold text-wrong">{t("pinsDoNotMatch")}</p>
       )}
@@ -382,6 +435,107 @@ function ConfirmSignOut({
         <button type="button" onClick={onCancel} disabled={busy} className={cn(ghostActionClass, "mt-1")}>
           {t("cancel")}
         </button>
+      </GameDialog>
+    </Backdrop>,
+    document.body,
+  );
+}
+
+/** Deleting the child for good, everywhere: set apart from signing out, and asking for more. */
+function DeleteSection({ token, name, device, onLeave }: {
+  token: string;
+  name: string;
+  device: DeviceIdentity | null;
+  onLeave: () => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <Panel delay={0.16}>
+      <PanelTitle icon={Trash2} title={t("deleteChildTitle")} hint={t("deleteChildHint", { name })} hue="var(--wrong)" />
+      <button type="button" onClick={() => setOpen(true)} className={cn(ghostActionClass, "w-auto px-3 text-wrong")}>
+        <Trash2 className="size-4" aria-hidden />
+        {t("deleteChildOpen")}
+      </button>
+      <AnimatePresence>
+        {open && <ConfirmDelete token={token} name={name} device={device} onLeave={onLeave} onCancel={() => setOpen(false)} />}
+      </AnimatePresence>
+    </Panel>
+  );
+}
+
+export function ConfirmDelete({ token, name, device, onLeave, onCancel }: {
+  token: string;
+  name: string;
+  device: DeviceIdentity | null;
+  onLeave: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const [typed, setTyped] = useState("");
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ready = typed.trim() === name.trim() && /^\d{4,8}$/.test(pin) && !busy;
+
+  const remove = async () => {
+    if (!convex || !ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await convex.action(api.secure.deleteChild, { token, pin, confirmName: typed });
+    } catch (cause) {
+      setError(pinError(t, cause));
+      setBusy(false);
+      return;
+    }
+    onLeave();
+    // Only this child's own device holds anything of theirs to clear.
+    if (device) await wipeDevice(device);
+    else window.location.assign("/");
+  };
+
+  return createPortal(
+    <Backdrop>
+      <GameDialog tone="lost" hero={<Trash2 className="size-10" aria-hidden />}>
+        <form onSubmit={(event) => { event.preventDefault(); void remove(); }}>
+          <h2 className="font-display text-2xl font-black">{t("adminDeleteTitle", { name })}</h2>
+          <p className="mt-2 text-sm text-muted-foreground">{t("adminDeleteBlurb")}</p>
+          <div className="mt-4 space-y-3 text-left">
+            <label className={cn(labelClass, "block")}>
+              {t("adminDeleteType", { name })}
+              <input
+                value={typed}
+                onChange={(event) => { setError(null); setTyped(event.target.value); }}
+                autoComplete="off"
+                className={cn(fieldClass, "mt-1")}
+              />
+            </label>
+            <label className={cn(labelClass, "block")}>
+              {t("currentPin")}
+              <input
+                value={pin}
+                onChange={(event) => { setError(null); setPin(event.target.value.replace(/\D/g, "").slice(0, 8)); }}
+                type="password"
+                inputMode="numeric"
+                autoComplete="current-password"
+                className={cn(fieldClass, "mt-1 text-center tracking-[0.4em]")}
+              />
+            </label>
+          </div>
+          {error && <p role="alert" className="mt-3 text-sm font-bold text-wrong">{error}</p>}
+          <button
+            type="submit"
+            disabled={!ready}
+            className={cn(primaryActionClass, "mt-5 from-wrong to-wrong/80 shadow-[0_10px_24px_-10px_var(--wrong)] disabled:opacity-40")}
+          >
+            {busy ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Trash2 className="size-5" aria-hidden />}
+            {t("adminDeleteConfirm")}
+          </button>
+          <button type="button" onClick={onCancel} disabled={busy} className={cn(ghostActionClass, "mt-1")}>
+            {t("cancel")}
+          </button>
+        </form>
       </GameDialog>
     </Backdrop>,
     document.body,

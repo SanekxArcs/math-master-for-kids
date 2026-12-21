@@ -117,6 +117,28 @@ export const progressFields = {
   onboarded: v.optional(v.boolean()),
 };
 
+/** Answers counted together. */
+export const tally = v.object({ total: v.number(), correct: v.number(), ms: v.number() });
+
+/**
+ * One local day of practice, already added up, so the dashboard reads a row
+ * per day instead of a row per answer.
+ */
+export const dayFields = {
+  total: v.number(),
+  correct: v.number(),
+  ms: v.number(),
+  /** By operation and difficulty: `mul:medium`. */
+  groups: v.record(v.string(), tally),
+  /** By table cell: `mul:7:8`, with a few of the wrong answers given. */
+  facts: v.record(
+    v.string(),
+    v.object({ total: v.number(), correct: v.number(), wrong: v.array(v.number()) }),
+  ),
+  /** By operation, only answers since the difficulty changed at `at`. */
+  since: v.optional(v.object({ at: v.number(), groups: v.record(v.string(), tally) })),
+};
+
 export default defineSchema({
   profiles: defineTable({
     name: v.string(),
@@ -131,6 +153,11 @@ export default defineSchema({
     deviceTokenHash: v.string(),
     locale: v.string(),
     createdAt: v.number(),
+    /** All answers are in `dailyStats`; until then the dashboard reads raw answers. */
+    statsReady: v.optional(v.boolean()),
+    statsStartedAt: v.optional(v.number()),
+    /** The device's `getTimezoneOffset()`, for clients too old to send it. */
+    tzOffsetMinutes: v.optional(v.number()),
   })
     .index("by_pairCode", ["pairCode"])
     .index("by_deviceTokenHash", ["deviceTokenHash"]),
@@ -158,6 +185,10 @@ export default defineSchema({
     updatedAt: v.number(),
     /** Server-owned revision for compare-and-save; absent on legacy rows. */
     revision: v.optional(v.number()),
+    /** Who wrote this save. Lets a device whose reply was lost recognise its own. */
+    saveId: v.optional(v.string()),
+    /** The device's revision, when only the parent has changed the row since. */
+    parentBase: v.optional(v.number()),
   }).index("by_profile", ["profileId"]),
 
   settings: defineTable({
@@ -165,7 +196,24 @@ export default defineSchema({
     ...settingsFields,
     updatedAt: v.number(),
     updatedBy: v.union(v.literal("parent"), v.literal("device")),
+    /** Suggestions only judge answers given since then. */
+    difficultyChangedAt: v.optional(v.number()),
   }).index("by_profile", ["profileId"]),
+
+  /**
+   * PIN attempts per profile (or per unknown code), counted before the PIN is
+   * checked. Locks are short, grow with repeats, and always run out.
+   */
+  loginGuards: defineTable({
+    key: v.string(),
+    attempts: v.number(),
+    windowStart: v.number(),
+    lockedUntil: v.number(),
+    /** Locks in a row, which sets how long the next one lasts. */
+    locks: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_window", ["windowStart"]),
 
   /**
    * One row: how many admin sign-in attempts have been made in the current
@@ -228,11 +276,20 @@ export default defineSchema({
     pointsDelta: v.number(),
     difficulty: v.string(),
     createdAt: v.number(),
+    /** The `dailyStats` day this answer was added to; absent = not added yet. */
+    statDay: v.optional(v.string()),
   })
     .index("by_client", ["profileId", "clientId"])
     .index("by_profile_created", ["profileId", "createdAt"])
     // Everyone's answers in time order, for the admin page's activity.
     .index("by_created", ["createdAt"]),
+
+  dailyStats: defineTable({
+    profileId: v.id("profiles"),
+    /** The child's local day, `2026-12-22`. */
+    day: v.string(),
+    ...dayFields,
+  }).index("by_profile_day", ["profileId", "day"]),
 
   /**
    * One row per table cell per difficulty — `mul:7:8:medium`.

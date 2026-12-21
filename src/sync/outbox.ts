@@ -2,10 +2,11 @@ import type { ConvexReactClient } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import type { AttemptRecord } from "@/game/useGame";
+import Dexie from "dexie";
 import { db, type DeviceIdentity, type OutboxRow } from "./db";
 import { activeProfile, belongsToProfile } from "./profileScope";
 
-/** Server-side batch cap, kept well under Convex's per-mutation write limits. */
+/** Per request. The server takes up to 100; keep this at or below that. */
 const BATCH = 50;
 
 /** Local history we keep after syncing, so the child's recent run is readable offline. */
@@ -29,6 +30,11 @@ export async function pendingCount(profileId = activeProfile()): Promise<number>
   }
 }
 
+/** Every answer on this device still owed to the server, whoever's it is. */
+export async function unsentCount(): Promise<number> {
+  return db.outbox.where("synced").equals(0).count();
+}
+
 /**
  * Drains the outbox to Convex.
  *
@@ -46,8 +52,9 @@ export async function flush(
 
   for (;;) {
     const rows: OutboxRow[] = await db.outbox
-      .where("synced")
-      .equals(0)
+      // Oldest first: mastery depends on the order the answers came in.
+      .where("[synced+createdAt]")
+      .between([0, Dexie.minKey], [0, Dexie.maxKey])
       .filter((row) => belongsToProfile(row, identity.profileId))
       .limit(BATCH)
       .toArray();
@@ -59,6 +66,7 @@ export async function flush(
       profileId: identity.profileId as Id<"profiles">,
       deviceToken: identity.deviceToken,
       records,
+      tzOffsetMinutes: new Date().getTimezoneOffset(),
     });
 
     // The profile behind these credentials is gone. Leave the rows unsynced and

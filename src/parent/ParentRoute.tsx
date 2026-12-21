@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Component, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { UsersRound } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -6,6 +6,7 @@ import { primaryActionClass, secondaryActionClass, ghostActionClass } from "@/ga
 import { WelcomeShell, WelcomeCard } from "@/game/WelcomeShell";
 import { SetupScreen, LanguagePicker } from "@/game/SetupScreen";
 import { convex } from "@/lib/convex";
+import type { TranslationKey } from "@/i18n/translations";
 import { useI18n } from "@/i18n/useI18n";
 import { useDeviceIdentity } from "@/sync/useSync";
 import { Dashboard } from "./Dashboard";
@@ -22,8 +23,9 @@ export function ParentRoute() {
 function ParentApp() {
   const { t } = useI18n();
   const [params] = useSearchParams();
-  const [mode, setMode] = useState<"choose" | "login" | "create">(params.has("code") ? "login" : params.has("new") ? "create" : "choose");
-  const { session, login, logout, error, busy } = useParentSession();
+  const { session, login, logout, expire, error, errorVars, busy } = useParentSession();
+  // Someone already signed in goes back to the PIN when that session ends.
+  const [mode, setMode] = useState<"choose" | "login" | "create">(params.has("code") || session ? "login" : params.has("new") ? "create" : "choose");
   const { identity, claim } = useDeviceIdentity();
 
   if (!session) {
@@ -41,12 +43,14 @@ function ParentApp() {
         const next = await claim(name, pin, locale, avatar);
         // Creation succeeded even if sign-in then loses the connection. Retry
         // login for the existing profile instead of creating another account.
-        if (!(await login(next.pairCode, pin))) setMode("login");
+        await login(next.pairCode, pin);
+        setMode("login");
       }} />;
     return (
       <PairScreen
         onSubmit={login}
         error={error}
+        errorVars={errorVars}
         busy={busy}
         // On the child's own tablet the code is already known, so the parent
         // only has to prove they are the parent.
@@ -55,7 +59,44 @@ function ParentApp() {
       />
     );
   }
-  return <Dashboard key={session.profileId} session={session} device={identity ?? null} onLogout={() => void logout()} />;
+  return (
+    <SessionBoundary key={session.token} onEnd={expire}>
+      <Dashboard key={session.profileId} session={session} device={identity ?? null} onLogout={() => void logout()} />
+    </SessionBoundary>
+  );
+}
+
+function sessionEnd(error: Error): TranslationKey | null {
+  const text = `${error.message} ${String((error as Error & { data?: unknown }).data ?? "")}`;
+  if (text.includes("ACCOUNT_BLOCKED")) return "accountBlocked";
+  return /Not signed in|Session expired|Profile no longer exists/.test(text) ? "sessionEnded" : null;
+}
+
+/**
+ * A session revoked or expired on the server makes every dashboard query
+ * throw. That is a sign-in to repeat, not a crash; anything else goes on up
+ * to the app's own error screen.
+ */
+export class SessionBoundary extends Component<
+  { children: ReactNode; onEnd: (reason: TranslationKey) => void },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    const reason = sessionEnd(error);
+    if (reason) this.props.onEnd(reason);
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    if (!sessionEnd(this.state.error)) throw this.state.error;
+    return null;
+  }
 }
 
 function NoBackend() {

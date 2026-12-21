@@ -13,6 +13,7 @@ import {
   Sparkles,
   Target,
   TriangleAlert,
+  Undo2,
 } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@convex/_generated/api";
@@ -23,7 +24,7 @@ import { useI18n } from "@/i18n/useI18n";
 import { PetArt } from "@/pets/PetArt";
 import { readPet } from "@/game/useStable";
 import { AccuracyByOperation, EmptyNote, PracticeTrend, opLabel } from "./charts";
-import { suggest, weeks, type Suggestion } from "./suggestions";
+import { NO_ANSWERS, suggest, weeks, type Suggestion } from "./suggestions";
 import { DeltaChip, OP_HUE, OP_SYMBOL, Panel, PanelTitle } from "./ui";
 
 export type OverviewData = FunctionReturnType<typeof api.parent.overview>;
@@ -47,6 +48,12 @@ const MOOD_LABEL: Record<Mood, TranslationKey> = {
   gone: "moodGone",
 };
 
+/** A suggestion acted on, and the settings it replaced. */
+export interface AppliedSuggestion {
+  suggestion: Suggestion;
+  previous: Partial<GameSettings>;
+}
+
 /**
  * The first thing a parent sees: how this week went against the last, what
  * is worth doing about it, and the detail underneath for whoever wants it.
@@ -55,10 +62,14 @@ export function Overview({
   data,
   settings,
   token,
+  applied,
+  onApplied,
 }: {
   data: OverviewData;
   settings: GameSettings;
   token: string;
+  applied: AppliedSuggestion | null;
+  onApplied: (applied: AppliedSuggestion | null) => void;
 }) {
   const { t } = useI18n();
   const { stats } = data;
@@ -66,13 +77,18 @@ export function Overview({
   const now = Date.now();
 
   const suggestions = suggest({
-    daily: stats.daily,
-    byOperation: stats.byOperation,
-    averageMs: stats.averageMs,
+    // `??` throughout for a server not yet redeployed with these fields.
+    tuned: stats.tuned ?? NO_ANSWERS,
     lastPlayedAt: stats.lastPlayedAt ?? null,
     settings,
     now,
   });
+
+  const week = stats.daily.slice(-7);
+  const weekMs = week.reduce((sum, day) => sum + (day.ms ?? 0), 0);
+  const averageMs = current.total === 0 ? 0 : weekMs / current.total;
+  // Said on every figure below when only the latest answers could be read.
+  const range = stats.capped ? t("rangeLatest", { count: stats.sampled }) : t("rangeLast14");
 
   const percent = (value: number | null) => (value === null ? null : Math.round(value * 100));
   const accuracyNow = percent(current.accuracy);
@@ -81,7 +97,7 @@ export function Overview({
   return (
     <div className="space-y-4">
       <Panel>
-        <PanelTitle icon={CalendarDays} title={t("thisWeek")} hint={t("vsLastWeek")} />
+        <PanelTitle icon={CalendarDays} title={t("thisWeek")} hint={stats.capped ? range : t("vsLastWeek")} />
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <WeekTile
             icon={BarChart3}
@@ -112,7 +128,7 @@ export function Overview({
             icon={Clock}
             hue="var(--combo)"
             label={t("averageTime")}
-            value={stats.averageMs === 0 ? "—" : `${(stats.averageMs / 1000).toFixed(1)}s`}
+            value={averageMs === 0 ? "—" : `${(averageMs / 1000).toFixed(1)}s`}
           />
         </div>
       </Panel>
@@ -120,10 +136,11 @@ export function Overview({
       <Panel delay={0.05}>
         <PanelTitle icon={Lightbulb} title={t("suggestionsTitle")} hint={t("suggestionsHint")} hue="var(--combo)" />
         <ul className="space-y-2">
+          {applied && <AppliedRow applied={applied} token={token} onUndone={() => onApplied(null)} />}
           {suggestions.map((suggestion) => (
             // Keyed on the change too: "Ready for Hard?" applied becomes "Ready for
             // Expert?", which must not inherit the first one's "Applied".
-            <SuggestionRow key={`${suggestion.kind}:${JSON.stringify(suggestion.patch ?? null)}`} suggestion={suggestion} token={token} />
+            <SuggestionRow key={`${suggestion.kind}:${JSON.stringify(suggestion.patch ?? null)}`} suggestion={suggestion} token={token} settings={settings} onApplied={onApplied} />
           ))}
         </ul>
       </Panel>
@@ -132,17 +149,17 @@ export function Overview({
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel delay={0.1}>
-          <PanelTitle icon={CalendarDays} title={t("practiceLast14")} />
+          <PanelTitle icon={CalendarDays} title={t("practiceLast14")} hint={stats.capped ? range : undefined} />
           <PracticeTrend daily={stats.daily} />
         </Panel>
         <Panel delay={0.12}>
-          <PanelTitle icon={Target} title={t("accuracyByOperation")} hue="var(--correct)" />
+          <PanelTitle icon={Target} title={t("accuracyByOperation")} hint={range} hue="var(--correct)" />
           <AccuracyByOperation byOperation={stats.byOperation} />
         </Panel>
       </div>
 
       <Panel delay={0.15}>
-        <PanelTitle icon={Flame} title={t("worthPractising")} hint={t("worthPractisingHint")} hue="var(--wrong)" />
+        <PanelTitle icon={Flame} title={t("worthPractising")} hint={stats.capped ? range : t("worthPractisingHint")} hue="var(--wrong)" />
         {stats.weakest.length === 0 ? (
           <EmptyNote>{t("noRepeatedMistakes")}</EmptyNote>
         ) : (
@@ -207,44 +224,67 @@ function WeekTile({
   );
 }
 
-/** One piece of advice, with its one-tap fix when it has one. */
-function SuggestionRow({ suggestion, token }: { suggestion: Suggestion; token: string }) {
-  const { t } = useI18n();
-  const update = useMutation(api.parent.updateSettings);
-  const [state, setState] = useState<"idle" | "saving" | "done" | "error">("idle");
-  const { params } = suggestion;
+const SUGGESTION_TEXT: Record<Suggestion["kind"], TranslationKey> = {
+  idle: "sugIdle",
+  harder: "sugHarder",
+  easier: "sugEasier",
+  hints: "sugHints",
+  weakOp: "sugWeakOp",
+  timer: "sugTimer",
+  allGood: "sugAllGood",
+};
 
-  const vars = {
+function useSuggestionText({ kind, params }: Suggestion): string {
+  const { t } = useI18n();
+  return t(SUGGESTION_TEXT[kind], {
     days: params.days ?? 0,
     accuracy: params.accuracy ?? 0,
     op: params.op ? opLabel(t, params.op) : "",
     level: params.difficulty ? t(DIFFICULTY_LABEL[params.difficulty] ?? "diffMedium") : "",
     seconds: params.seconds ?? 0,
-  };
-  const text: Record<Suggestion["kind"], TranslationKey> = {
-    idle: "sugIdle",
-    harder: "sugHarder",
-    easier: "sugEasier",
-    hints: "sugHints",
-    weakOp: "sugWeakOp",
-    timer: "sugTimer",
-    allGood: "sugAllGood",
-  };
+  });
+}
+
+const rowClass = "flex items-center gap-3 rounded-lg border border-border/60 bg-background/60 p-3";
+const rowActionClass =
+  "flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border-b-2 border-black/15 px-3 py-1.5 text-sm font-bold transition-[translate,background-color] active:translate-y-px disabled:opacity-60";
+
+/** One piece of advice, with its one-tap fix when it has one. */
+function SuggestionRow({
+  suggestion,
+  token,
+  settings,
+  onApplied,
+}: {
+  suggestion: Suggestion;
+  token: string;
+  settings: GameSettings;
+  onApplied: (applied: AppliedSuggestion) => void;
+}) {
+  const { t } = useI18n();
+  const text = useSuggestionText(suggestion);
+  const update = useMutation(api.parent.updateSettings);
+  const [state, setState] = useState<"idle" | "saving" | "error">("idle");
   const good = suggestion.kind === "allGood" || suggestion.kind === "harder";
 
   const apply = async () => {
-    if (!suggestion.patch) return;
+    const { patch } = suggestion;
+    if (!patch) return;
     setState("saving");
+    const previous = Object.fromEntries(
+      (Object.keys(patch) as (keyof GameSettings)[]).map((key) => [key, settings[key]]),
+    ) as Partial<GameSettings>;
     try {
-      await update({ token, patch: suggestion.patch });
-      setState("done");
+      await update({ token, patch });
+      onApplied({ suggestion, previous });
+      setState("idle");
     } catch {
       setState("error");
     }
   };
 
   return (
-    <li className="flex items-center gap-3 rounded-lg border border-border/60 bg-background/60 p-3">
+    <li className={rowClass}>
       <span
         className={cn(
           "flex size-8 shrink-0 items-center justify-center rounded-full",
@@ -253,24 +293,57 @@ function SuggestionRow({ suggestion, token }: { suggestion: Suggestion; token: s
       >
         {good ? <Sparkles className="size-4" aria-hidden /> : <TriangleAlert className="size-4" aria-hidden />}
       </span>
-      <p className="min-w-0 flex-1 text-sm">{t(text[suggestion.kind], vars)}</p>
+      <p className="min-w-0 flex-1 text-sm">{text}</p>
       {suggestion.patch && (
         <button
           type="button"
           onClick={apply}
-          disabled={state === "saving" || state === "done"}
-          className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-full border-b-2 px-3 py-1.5 text-sm font-bold transition-[translate,background-color] active:translate-y-px",
-            state === "done"
-              ? "border-transparent bg-correct/15 text-correct"
-              : "border-black/15 bg-primary text-primary-foreground hover:bg-primary/90",
-          )}
+          disabled={state === "saving"}
+          className={cn(rowActionClass, "bg-primary text-primary-foreground hover:bg-primary/90")}
         >
           {state === "saving" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-          {state === "done" && <Check className="size-3.5" strokeWidth={3} aria-hidden />}
-          {state === "done" ? t("applied") : state === "error" ? t("couldNotSave") : t("apply")}
+          {state === "error" ? t("couldNotSave") : t("apply")}
         </button>
       )}
+    </li>
+  );
+}
+
+/** The last suggestion acted on, with the way back: some of them switch things off. */
+function AppliedRow({ applied, token, onUndone }: { applied: AppliedSuggestion; token: string; onUndone: () => void }) {
+  const { t } = useI18n();
+  const text = useSuggestionText(applied.suggestion);
+  const update = useMutation(api.parent.updateSettings);
+  const [state, setState] = useState<"idle" | "saving" | "error">("idle");
+
+  const undo = async () => {
+    setState("saving");
+    try {
+      await update({ token, patch: applied.previous });
+      onUndone();
+    } catch {
+      setState("error");
+    }
+  };
+
+  return (
+    <li className={rowClass}>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-correct/15 text-correct">
+        <Check className="size-4" strokeWidth={3} aria-hidden />
+      </span>
+      <p role="status" className="min-w-0 flex-1 text-sm">
+        <span className="block font-bold text-correct">{t("applied")}</span>
+        <span className="text-muted-foreground">{text}</span>
+      </p>
+      <button
+        type="button"
+        onClick={undo}
+        disabled={state === "saving"}
+        className={cn(rowActionClass, "bg-secondary text-secondary-foreground")}
+      >
+        {state === "saving" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Undo2 className="size-3.5" aria-hidden />}
+        {state === "error" ? t("couldNotSave") : t("undo")}
+      </button>
     </li>
   );
 }
@@ -302,7 +375,7 @@ function PetsPanel({ pets, now, token }: { pets: Pet[]; now: number; token: stri
                 )}
               >
                 <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-card shadow-inner">
-                  <PetArt species={pet.species} mood={mood} worn={pet.worn} className={cn("size-10", !pet.alive && "grayscale")} />
+                  <PetArt species={pet.species} mood={mood} worn={pet.worn} className="size-10" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-display font-black">{pet.name}</p>

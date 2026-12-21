@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "convex/react";
 import { Link } from "react-router-dom";
@@ -24,12 +24,12 @@ import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/i18n/translations";
 import { useI18n } from "@/i18n/useI18n";
 import { CoinIcon } from "@/pets/CoinCount";
-import { Backdrop, GameDialog, ghostActionClass } from "@/game/GameDialog";
+import { Backdrop, GameDialog, ghostActionClass, secondaryActionClass } from "@/game/GameDialog";
 import { Backdrop as WelcomeBackdrop } from "@/game/WelcomeShell";
 import type { DeviceIdentity } from "@/sync/db";
 import { AccountPanel, SignOutChoices } from "./AccountPanel";
 import { HistoryTable } from "./HistoryTable";
-import { Overview, type OverviewData } from "./Overview";
+import { Overview, type AppliedSuggestion, type OverviewData } from "./Overview";
 import { SettingsForm } from "./SettingsForm";
 import { TablesGrid } from "./TablesGrid";
 import { Panel, PanelTitle, timeAgo } from "./ui";
@@ -45,11 +45,12 @@ interface DashboardProps {
 
 type Tab = "overview" | "tables" | "history" | "settings" | "account";
 
-const TABS: { value: Tab; label: TranslationKey; icon: typeof Star }[] = [
+/** `short` is for phones, where five labels share one row. */
+const TABS: { value: Tab; label: TranslationKey; short?: TranslationKey; icon: typeof Star }[] = [
   { value: "overview", label: "tabOverview", icon: LayoutDashboard },
   { value: "tables", label: "tabTables", icon: Table2 },
   { value: "history", label: "tabHistory", icon: History },
-  { value: "settings", label: "tabSettings", icon: SlidersHorizontal },
+  { value: "settings", label: "tabSettings", short: "tabSettingsShort", icon: SlidersHorizontal },
   { value: "account", label: "tabAccount", icon: CircleUserRound },
 ];
 
@@ -88,13 +89,10 @@ export function Dashboard({ session, device, onLogout }: DashboardProps) {
   const [signingOut, setSigningOut] = useState(false);
   const [touring, setTouring] = useState(() => needsParentTour(session.profileId));
 
-  if (data === undefined) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center">
-        <Loader2 className="size-8 animate-spin text-primary" aria-label={t("loading")} />
-      </main>
-    );
-  }
+  // Held here, so leaving the overview and coming back still offers the undo.
+  const [applied, setApplied] = useState<AppliedSuggestion | null>(null);
+
+  if (data === undefined) return <DashboardLoading />;
 
   const { profile, stats, progress } = data;
   const settings = toSettings(data.settings);
@@ -160,30 +158,31 @@ export function Dashboard({ session, device, onLogout }: DashboardProps) {
         <TabsPrimitive.Root value={tab} onValueChange={(value) => setTab(value as Tab)}>
           <TabsPrimitive.List
             aria-label={t("parentDashboard")}
-            className="sticky top-[53px] z-20 flex gap-1 rounded-full border border-border/70 bg-card/90 p-1 shadow-sm backdrop-blur-md"
+            className="sticky top-[53px] z-20 flex gap-1 rounded-xl border sm:rounded-full border-border/70 bg-card/90 p-1 shadow-sm backdrop-blur-md"
           >
-            {TABS.map(({ value, label, icon: Icon }) => (
+            {TABS.map(({ value, label, short = label, icon: Icon }) => (
               <TabsPrimitive.Trigger
                 key={value}
                 value={value}
-                className="relative flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none data-[state=active]:text-primary-foreground"
+                className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-sm font-bold sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2 sm:py-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none data-[state=active]:text-primary-foreground"
               >
                 {tab === value && (
                   <motion.span
                     layoutId="parent-tab"
-                    className="absolute inset-0 rounded-full bg-linear-to-b from-primary to-primary/80 shadow-[0_3px_10px_-3px_var(--primary)]"
+                    className="absolute inset-0 rounded-lg bg-linear-to-b from-primary to-primary/80 shadow-[0_3px_10px_-3px_var(--primary)] sm:rounded-full"
                     transition={{ type: "spring", stiffness: 500, damping: 36 }}
                   />
                 )}
                 <Icon className="relative size-4 shrink-0" aria-hidden />
-                <span className={cn("relative truncate", tab !== value && "sr-only sm:not-sr-only")}>{t(label)}</span>
+                <span className="relative max-w-full truncate text-[11px] leading-tight sm:hidden">{t(short)}</span>
+                <span className="relative hidden truncate sm:inline">{t(label)}</span>
               </TabsPrimitive.Trigger>
             ))}
           </TabsPrimitive.List>
 
           <div className="pt-4">
             <TabsPrimitive.Content value="overview">
-              <Overview data={data} settings={settings} token={session.token} />
+              <Overview data={data} settings={settings} token={session.token} applied={applied} onApplied={setApplied} />
             </TabsPrimitive.Content>
 
             <TabsPrimitive.Content value="tables">
@@ -246,6 +245,32 @@ export function Dashboard({ session, device, onLogout }: DashboardProps) {
         document.body,
       )}
     </div>
+  );
+}
+
+/** Offline, the query never answers: say so rather than spin for ever. */
+const SLOW_MS = 8000;
+
+export function DashboardLoading() {
+  const { t } = useI18n();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlow(true), SLOW_MS);
+    return () => window.clearTimeout(id);
+  }, []);
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 px-6 text-center">
+      <Loader2 className="size-8 animate-spin text-primary" aria-label={t("loading")} />
+      {slow && (
+        <>
+          <p role="status" className="text-sm text-muted-foreground">{t("dashboardSlow")}</p>
+          <button type="button" className={secondaryActionClass} onClick={() => window.location.reload()}>
+            {t("tryAgain")}
+          </button>
+          <Link to="/" className={ghostActionClass}>{t("chooseRoleAgain")}</Link>
+        </>
+      )}
+    </main>
   );
 }
 

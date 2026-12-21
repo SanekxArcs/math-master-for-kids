@@ -44,17 +44,28 @@ export interface Suggestion {
   patch?: Partial<GameSettings>;
 }
 
-export interface SuggestionInput {
-  daily: Day[];
-  byOperation: Record<string, { correct: number; total: number }>;
+export interface Tuned {
+  total: number;
+  correct: number;
   averageMs: number;
+  byOperation: Record<string, { correct: number; total: number }>;
+}
+
+export const NO_ANSWERS: Tuned = { total: 0, correct: 0, averageMs: 0, byOperation: {} };
+
+export interface SuggestionInput {
+  /** This week's answers at the difficulty now set, since it was set. */
+  tuned: Tuned;
   lastPlayedAt: number | null;
   settings: GameSettings;
   now: number;
 }
 
 /**
- * What a parent could usefully change, read off the last two weeks.
+ * What a parent could usefully change, read off this week's answers at the
+ * current difficulty. Older ones, from an easier or harder setting, say
+ * nothing about this one: counting them had every "harder" lead straight to
+ * the next.
  *
  * Plain rules rather than anything clever, and each one cautious: it waits for
  * enough answers to mean something, and offers a single small step — one
@@ -62,8 +73,8 @@ export interface SuggestionInput {
  * The parent decides; the button only saves them finding the setting.
  */
 export function suggest(input: SuggestionInput): Suggestion[] {
-  const { settings } = input;
-  const { current } = weeks(input.daily);
+  const { settings, tuned } = input;
+  const current = { ...tuned, accuracy: tuned.total === 0 ? null : tuned.correct / tuned.total };
   const found: Suggestion[] = [];
   const percent = current.accuracy === null ? 0 : Math.round(current.accuracy * 100);
   const rung = LADDER.indexOf(settings.difficulty);
@@ -88,10 +99,10 @@ export function suggest(input: SuggestionInput): Suggestion[] {
   }
 
   // The weakest operation, when it is clearly behind and there is more than
-  // one in play — narrowing to it is then a real, reversible option.
+  // one in play. This switches the others off, so the dashboard offers an undo.
   if (settings.ops.length > 1) {
     const weakest = settings.ops
-      .map((op) => ({ op, stats: input.byOperation[op] }))
+      .map((op) => ({ op, stats: tuned.byOperation[op] }))
       .filter((entry) => entry.stats && entry.stats.total >= 10)
       .map((entry) => ({ op: entry.op, accuracy: entry.stats!.correct / entry.stats!.total }))
       .sort((a, b) => a.accuracy - b.accuracy)[0];
@@ -105,7 +116,7 @@ export function suggest(input: SuggestionInput): Suggestion[] {
   }
 
   // Answers crowding the clock: the limit is testing speed more than maths.
-  if (settings.timerEnabled && settings.timerSec < 60 && input.averageMs > settings.timerSec * 1000 * 0.75) {
+  if (settings.timerEnabled && settings.timerSec < 60 && tuned.averageMs > settings.timerSec * 1000 * 0.75) {
     const seconds = Math.min(60, settings.timerSec + 5);
     found.push({ kind: "timer", params: { seconds }, patch: { timerSec: seconds } });
   }

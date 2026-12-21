@@ -28,10 +28,11 @@ const SYMBOL: Record<Op, string> = { add: "+", sub: "−", mul: "×", div: "÷" 
 
 const BAND_CLASS: Record<MasteryBand, string> = {
   unseen: "bg-transparent text-muted-foreground/50",
-  // The lightest step is too pale for white text; the darker two keep it.
-  learning: "bg-mastery-1 text-[oklch(0.25_0.08_295)]",
-  practising: "bg-mastery-2 text-white",
-  known: "bg-mastery-3 text-white",
+  // The ramp runs the other way in dark mode, so the text colour flips with
+  // it. Every pair is at least 4.5:1.
+  learning: "bg-mastery-1 text-[#1d1033] dark:text-white",
+  practising: "bg-mastery-2 text-[#120820] dark:text-white",
+  known: "bg-mastery-3 text-white dark:text-[#1d1033]",
 };
 
 interface Tip {
@@ -87,6 +88,14 @@ export function TablesGrid({
   const cols = Array.from({ length: max2 - min + 1 }, (_, i) => min + i);
   const rowsRange = Array.from({ length: max1 - min + 1 }, (_, i) => min + i);
 
+  // Taking away goes past the limits (15 − 7), so its rows follow what was asked.
+  const subRows = useMemo(() => {
+    const asked = (rows ?? []).filter((row) => row.op === "sub" && row.attempts > 0).map((row) => row.a);
+    const from = min * 2;
+    const to = Math.max(from, max1, ...asked);
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  }, [rows, min, max1]);
+
   const seen = (rows ?? []).filter((row) => row.attempts > 0).length;
 
   return (
@@ -122,7 +131,7 @@ export function TablesGrid({
             key={op}
             op={op}
             label={t(OP_KEYS[op])}
-            rows={rowsRange}
+            rows={op === "sub" ? subRows : rowsRange}
             cols={cols}
             stats={byKey}
             now={now}
@@ -243,6 +252,8 @@ function OperationGrid({
                   {a}
                 </th>
                 {cols.map((b) => {
+                  // Below zero: not a sum the game asks.
+                  if (op === "sub" && b > a) return <td key={b} />;
                   const stat = stats.get(`${op}:${a}:${b}`);
                   const band = masteryBand(stat, now);
                   const strength = stat ? strengthNow(stat, now) : 0;
