@@ -1,5 +1,4 @@
 import { memo } from "react";
-import { motion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import "./scene.css";
 
@@ -57,11 +56,8 @@ export function Scene({
         </svg>
       )}
       {!special && place === "meadow" && (
-        <motion.span
-          className="pointer-events-none absolute top-8 h-6 w-20 rounded-full bg-white/80 shadow-[14px_-8px_0_-2px_rgb(255_255_255/0.8),-12px_-4px_0_-4px_rgb(255_255_255/0.8)]"
-          initial={{ left: "-20%" }}
-          animate={{ left: "110%" }}
-          transition={{ duration: 38, repeat: Infinity, ease: "linear" }}
+        <span
+          className="scene-cloud pointer-events-none absolute left-0 top-8 h-6 w-20 rounded-full bg-white/80 shadow-[14px_-8px_0_-2px_rgb(255_255_255/0.8),-12px_-4px_0_-4px_rgb(255_255_255/0.8)]"
           aria-hidden
         />
       )}

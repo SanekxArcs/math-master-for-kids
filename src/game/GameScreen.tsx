@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "@/lib/motion";
-import { CircleHelp, Eye, Flag, HeartCrack, Moon, Pause, Play, Settings2, Sun, Trophy } from "lucide-react";
+import { Eye, Flag, Flame, HeartCrack, Menu, Moon, Pause, Play, Sun, Trophy } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   displayPoints,
@@ -9,7 +9,10 @@ import {
   favoritePet,
   isAsleep,
   petNeedingCare,
+  halfHalfRemoves,
+  payPractice,
   payReward,
+  DAILY_PRACTICE,
   putToSleep,
   sessionReward,
   coinsForLevel,
@@ -29,7 +32,8 @@ import { ProblemCard } from "./ProblemCard";
 import { Numpad } from "./Numpad";
 import { OptionGrid } from "./OptionGrid";
 import { HintPanel, hasPictureHint } from "./HintPanel";
-import { PairCodeBadge } from "./PairCodeBadge";
+import { GameMenu } from "./GameMenu";
+import { countPractice, firstTime } from "./practice";
 import { celebrateCombo, celebrateWin } from "./celebrate";
 import { playSound } from "./sound";
 import { useGame, type AttemptRecord, type StatsSource } from "./useGame";
@@ -48,37 +52,20 @@ import {
   primaryActionClass,
   secondaryActionClass,
 } from "./GameDialog";
-import { updateStable, useLiveStable, useStable } from "./useStable";
+import { readStable, updateStable, useLiveStable, useStable } from "./useStable";
 import type { GameSettings } from "@/engine";
 import type { SyncStatus } from "@/sync/useSync";
-import { profileKey } from "@/sync/profileScope";
-import { MotionSetting } from "@/components/MotionSetting";
-import { BackupButton } from "@/sync/BackupButton";
+import { SpeakButton } from "@/components/SpeakButton";
+import { spokenSum } from "@/lib/speech";
 import { DailyStreak } from "./DailyStreak";
 import { LevelRewards } from "./LevelRewards";
 import { prestigeRun } from "./prestige";
 import { PetEncouragement } from "./PetEncouragement";
 import { Backdrop as WelcomeBackdrop } from "./WelcomeShell";
 
-const LOST_FROM = "math_master_lost_from";
-
-function readLostFrom(): number | null {
-  try {
-    const value = Number(localStorage.getItem(profileKey(LOST_FROM)));
-    return Number.isFinite(value) && value >= 1 ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeLostFrom(level: number | null): void {
-  try {
-    if (level === null) localStorage.removeItem(profileKey(LOST_FROM));
-    else localStorage.setItem(profileKey(LOST_FROM), String(level));
-  } catch {
-    /* private mode: the wording just falls back after a reload */
-  }
-}
+/** A one-line message laid over the daily streak row for a few seconds. */
+type Note = { icon: "sun" | "coin" | "eye" | "fire"; text: string };
+const NOTE_ICON = { sun: Sun, eye: Eye, fire: Flame };
 
 export interface GameScreenProps {
   settings: GameSettings;
@@ -87,7 +74,7 @@ export interface GameScreenProps {
   syncStatus?: SyncStatus | null;
   /** What the child already knows, for adaptive question selection. */
   getStats?: StatsSource;
-  /** Shown in a floating badge so a parent can read it without signing in. */
+  /** Shown in the menu so a parent can read it without signing in. */
   pairCode?: string | undefined;
 }
 
@@ -103,9 +90,11 @@ export function GameScreen({
   getStats,
   pairCode,
 }: GameScreenProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [rewardsOpen, setRewardsOpen] = useState(false);
-  const rewardsPausedGame = useRef(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** Whether the rewards or the menu stopped the clock, and so should start it again. */
+  const dialogPausedGame = useRef(false);
   /**
    * The question the hint was opened on, not a plain open flag. A flag outlived
    * the question: answer with the picture showing and the next problem arrived
@@ -121,7 +110,7 @@ export function GameScreen({
    * settings change and starts a fresh round, so an object rebuilt on every
    * render would restart the question forever.
    */
-  const [level, advanceLevel, resetLevel] = useLocalLevel();
+  const [level, advanceLevel] = useLocalLevel();
   const settings = useMemo(
     () => settingsForLevel(baseSettings, level),
     [baseSettings, level],
@@ -190,12 +179,6 @@ export function GameScreen({
   /** The pet the nudges are about: whoever needs care, else whoever is on screen. */
   const needy = petNeedingCare(stable);
   const [reward, setReward] = useState<Reward | null>(null);
-  /**
-   * The level a lost game was played at, for the "back to level 1" message.
-   * Kept in storage too: by the time a lost board is reloaded the level has
-   * already been reset, so it could not be worked out again.
-   */
-  const [lostFrom, setLostFrom] = useState<number | null>(() => (state.lost ? readLostFrom() : null));
   /** Set when "finish for today" is what ended the session: the payout then puts the pets to bed too. */
   const bedtime = useRef(false);
   const wasFinished = useRef(state.phase === "finished");
@@ -205,18 +188,7 @@ export function GameScreen({
     wasFinished.current = finished;
     if (!finished) {
       setReward(null);
-      setLostFrom(null);
-      writeLostFrom(null);
       return;
-    }
-    // Lost: the level goes with it, at once — waiting for a button would let
-    // a reload, or just walking away, keep a level the rules took back. The
-    // goal changing does not disturb the finished board: only a change to
-    // the questions themselves starts a new round.
-    if (state.lost) {
-      setLostFrom(level);
-      writeLostFrom(level);
-      resetLevel();
     }
     const now = Date.now();
     const sleep = bedtime.current;
@@ -238,7 +210,7 @@ export function GameScreen({
       return sleep ? putToSleep(next, now) : next;
     });
     setReward(paid);
-  }, [state.phase, state.won, state.lost, state.score, settings.goalEnabled, settings.goalTarget, level, resetLevel]);
+  }, [state.phase, state.won, state.lost, state.score, settings.goalEnabled, settings.goalTarget, level]);
 
   /**
    * The end of the day: the session is closed (and paid, if it earned
@@ -267,11 +239,11 @@ export function GameScreen({
   }, []);
 
   /**
-   * Morning: the first answer of a new day wakes the pets, with a little
+   * What an answer brings besides points. Morning: the first answer of a new day wakes the pets, with a little
    * "awake!" note so the child sees their maths did it.
    */
   const asleep = isAsleep(stable);
-  const [wokeUp, setWokeUp] = useState<string | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   // Keyed on each new answer rather than on the board: the answer that ended
   // the day is already "seen" when bedtime comes, so it never wakes the pets
   // it just put to bed — while a first answer that wins or loses the game
@@ -280,15 +252,36 @@ export function GameScreen({
   useEffect(() => {
     if (!outcome || outcome === seenOutcome.current) return;
     seenOutcome.current = outcome;
-    if (!asleep) return;
-    updateStable(wakeUp);
-    setWokeUp(shown?.name ?? null);
-  }, [outcome, asleep, shown?.name]);
+    const notes: Note[] = [];
+
+    if (outcome.isCorrect && countPractice(Date.now()) >= DAILY_PRACTICE) {
+      // The daily bonus is for the practice, not for the win: a long level may
+      // take a child several days, and each of those days counts.
+      const before = readStable();
+      updateStable((current) => payPractice(current, Date.now()));
+      const paid = readStable().coins - before.coins;
+      if (paid > 0) {
+        playSound("buy", settings.soundEnabled);
+        notes.push({ icon: "coin", text: t("practicePaid", { count: DAILY_PRACTICE, coins: paid }) });
+      }
+    }
+    if (asleep) {
+      updateStable(wakeUp);
+      if (shown) notes.push({ icon: "sun", text: t("petAwake", { name: shown.name }) });
+    }
+    // Two rules explained at the moment they first matter, instead of on
+    // slides before the first sum.
+    if (outcome.tierUp && firstTime("combo")) notes.push({ icon: "fire", text: t("tipCombo") });
+    if (!outcome.isCorrect && settings.visualHintEnabled && firstTime("miss")) {
+      notes.push({ icon: "eye", text: t("tipMiss") });
+    }
+    if (notes[0]) setNote(notes[0]);
+  }, [outcome, asleep, shown, settings.soundEnabled, settings.visualHintEnabled, t]);
   useEffect(() => {
-    if (wokeUp === null) return;
-    const id = window.setTimeout(() => setWokeUp(null), 2800);
+    if (note === null) return;
+    const id = window.setTimeout(() => setNote(null), 4000);
     return () => window.clearTimeout(id);
-  }, [wokeUp]);
+  }, [note]);
 
   /**
    * A pause for the tab going away outlives the tab coming back: the child
@@ -316,7 +309,8 @@ export function GameScreen({
 
   const canShowHint = settings.visualHintEnabled && hasPictureHint(problem);
   const hintOpen = canShowHint && hintFor === state.questionId;
-  const halfHalfOn = settings.halfHalfEnabled && state.question.mode === "choice";
+  const halfHalfOn =
+    settings.halfHalfEnabled && state.question.mode === "choice" && halfHalfRemoves(settings.difficulty) > 0;
 
   /**
    * Moving up a level. The level is banked first, then the board is cleared:
@@ -328,15 +322,30 @@ export function GameScreen({
     game.restart();
   };
 
-  const showRewards = (open: boolean) => {
-    if (open) {
-      rewardsPausedGame.current = !state.paused && state.phase !== "finished";
-      if (rewardsPausedGame.current) game.pause();
-    } else if (rewardsPausedGame.current) {
-      rewardsPausedGame.current = false;
+  /** On from "finish for today": the same level, with the points it had. */
+  const carryOn = () => {
+    if (state.won && canLevelUp) startNextLevel();
+    else if (state.won || state.lost || !settings.goalEnabled) game.restart();
+    else game.playOn();
+  };
+
+  /** The clock stands still behind an open dialog, and only starts again if it was running. */
+  const holdClock = (hold: boolean) => {
+    if (hold) {
+      dialogPausedGame.current = !state.paused && state.phase !== "finished";
+      if (dialogPausedGame.current) game.pause();
+    } else if (dialogPausedGame.current) {
+      dialogPausedGame.current = false;
       game.resume();
     }
+  };
+  const showRewards = (open: boolean) => {
+    holdClock(open);
     setRewardsOpen(open);
+  };
+  const showMenu = (open: boolean) => {
+    holdClock(open);
+    setMenuOpen(open);
   };
   const prestige = () => {
     if (!baseSettings.goalEnabled || !prestigeRun()) return;
@@ -349,10 +358,16 @@ export function GameScreen({
    * question like the hint, so it can never replay on the next one.
    */
   const [flight, setFlight] = useState<{ questionId: number; from: DOMRect } | null>(null);
-  const pick = (value: number, from: DOMRect) => {
-    if (value === problem.answer) setFlight({ questionId: state.questionId, from });
-    game.answer(value);
-  };
+  const { answer: giveAnswer, next } = game;
+  const pick = useCallback(
+    (value: number, from: DOMRect) => {
+      if (value === problem.answer) setFlight({ questionId: state.questionId, from });
+      giveAnswer(value);
+    },
+    [problem.answer, state.questionId, giveAnswer],
+  );
+  /** After a miss the board waits here, until the right answer has been seen and tapped. */
+  const waiting = state.phase === "revealed" && outcome?.isCorrect === false;
 
   const toggleHint = () => {
     if (hintOpen) {
@@ -364,12 +379,13 @@ export function GameScreen({
   };
 
   return (
-    <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 px-4 pb-28 pt-5">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 px-4 pb-28 pt-5 wide:max-w-5xl wide:gap-3 wide:pb-24 wide:pt-3">
       <div className="fixed inset-0 -z-10">
-        <WelcomeBackdrop />
+        <WelcomeBackdrop still />
       </div>
       <GameHud
         score={state.score}
+        difficulty={settings.difficulty}
         level={level}
         coins={stable.coins}
         prestigeLevels={stable.prestigeLevels ?? 0}
@@ -381,19 +397,47 @@ export function GameScreen({
             ? {
                 askedAt: state.askedAt,
                 seconds: settings.timerSec,
-                running: state.phase === "asking" && !state.paused,
+                running: state.phase === "asking" && !state.paused && !state.usedVisualHint,
               }
             : null
         }
       />
 
-      <DailyStreak stable={stable} onClick={() => showRewards(true)} />
+      {/* The daily streak, which doubles as the place for short messages: the
+          pet's encouragement, "awake!", a tip. Away while the picture hint is
+          open, when every row of the screen is needed. */}
+      {!hintOpen && (
+        <div className="relative">
+          <DailyStreak stable={stable} onClick={() => showRewards(true)} />
+          <PetEncouragement
+            outcome={outcome}
+            helped={state.usedHalfHalf || state.usedVisualHint}
+            hidden={state.phase === "finished" || state.paused || touring || rewardsOpen || note !== null}
+          />
+          {note && (
+            <p
+              role="status"
+              className="pop-in pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-center gap-2 rounded-xl border border-combo/50 bg-card px-3 py-1.5 font-display text-sm font-black leading-snug shadow-md"
+            >
+              <NoteIcon icon={note.icon} />
+              {note.text}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* The play area takes the leftover height and centres in it, so the
           question sits under the child's eyeline on a tall tablet instead of
           riding at the top with dead space below. */}
-      <div className="flex flex-1 flex-col justify-center gap-6">
+      <div
+        className={cn(
+          "flex flex-1 flex-col justify-center gap-6 wide:grid wide:grid-cols-2 wide:content-center wide:items-center wide:gap-5",
+          hintOpen && "justify-start gap-5",
+        )}
+      >
       <ProblemCard
+        compact={hintOpen}
+        waiting={waiting}
         questionId={state.questionId}
         prompt={problem.prompt}
         answer={problem.answer}
@@ -402,73 +446,57 @@ export function GameScreen({
         flyFrom={flight?.questionId === state.questionId ? flight.from : null}
       />
 
-      <section>
-        {state.question.mode === "type" ? (
-          <Numpad
-            value={state.typed}
-            revealed={revealed}
-            onDigit={game.typeDigit}
-            onBackspace={game.backspace}
-            onSubmit={game.submitTyped}
-          />
-        ) : (
-          <OptionGrid
-            questionId={state.questionId}
-            options={state.question.options}
-            answer={problem.answer}
-            hidden={state.hidden}
-            revealed={revealed}
-            chosen={outcome?.given ?? null}
-            onPick={pick}
-          />
-        )}
-      </section>
+      {/* With the picture open the keypad makes room for it: a child counts
+          first and types after. Tiles fold into one row instead. */}
+      {!(hintOpen && state.question.mode === "type") && (
+        <section>
+          {state.question.mode === "type" ? (
+            <Numpad
+              value={state.typed}
+              revealed={revealed}
+              onDigit={game.typeDigit}
+              onBackspace={game.backspace}
+              onSubmit={game.submitTyped}
+              onNext={waiting ? next : undefined}
+            />
+          ) : (
+            <OptionGrid
+              questionId={state.questionId}
+              options={state.question.options}
+              answer={problem.answer}
+              hidden={state.hidden}
+              revealed={revealed}
+              chosen={outcome?.given ?? null}
+              compact={hintOpen}
+              onPick={pick}
+              onNext={waiting ? next : undefined}
+            />
+          )}
+        </section>
+      )}
 
-
-      <AnimatePresence>
-        {hintOpen && (
-          <motion.section
-            key={state.questionId}
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            {/* Keyed per question: a new problem gets a fresh panel rather than
-                inheriting a half-finished count from the previous one. */}
-            <HintPanel problem={problem} onClose={() => setHintFor(null)} />
-          </motion.section>
-        )}
-      </AnimatePresence>
-
+      {hintOpen && (
+        <section
+          key={state.questionId}
+          className={cn("pop-in space-y-3 wide:col-start-2 wide:row-start-1", state.question.mode === "choice" && "wide:row-span-2")}
+        >
+          {/* Keyed per question: a new problem gets a fresh panel rather than
+              inheriting a half-finished count from the previous one. */}
+          <HintPanel problem={problem} onClose={() => setHintFor(null)} />
+          {state.question.mode === "type" && (
+            <button type="button" onClick={() => setHintFor(null)} className={primaryActionClass}>
+              {t("backToKeypad")}
+            </button>
+          )}
+        </section>
+      )}
       </div>
-
-      {/* The morning note: the pets woke up because a sum was solved. */}
-      <AnimatePresence>
-        {wokeUp && (
-          <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.8 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.9 }}
-            transition={{ type: "spring", stiffness: 420, damping: 20 }}
-            className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center"
-            role="status"
-          >
-            <span className="flex items-center gap-2 rounded-full border border-combo/40 bg-card/95 py-1.5 pl-1.5 pr-4 font-display font-black shadow-lg backdrop-blur">
-              <span className="flex size-8 items-center justify-center rounded-full bg-linear-to-b from-combo to-[oklch(0.7_0.19_50)] text-combo-foreground">
-                <Sun className="size-4" aria-hidden />
-              </span>
-              {t("petAwake", { name: wokeUp })}
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Paused by the tab going away — the deliberate pause is the pets
           screen. A child who comes back to the tablet is never dropped
           straight into a running countdown they have not looked at yet. */}
       <AnimatePresence>
-        {state.paused && state.phase !== "finished" && !touring && !rewardsOpen && (
+        {state.paused && state.phase !== "finished" && !touring && !rewardsOpen && !menuOpen && (
           <Backdrop>
             <GameDialog hero={<Pause className="size-10" fill="currentColor" strokeWidth={0} aria-hidden />}>
               <DialogTitle>{t("paused")}</DialogTitle>
@@ -518,7 +546,7 @@ export function GameScreen({
                 )}
                 <SessionStats score={state.score} className="mt-5" />
                 {reward && <RewardCard reward={reward} />}
-                <button type="button" onClick={game.restart} className={cn(secondaryActionClass, "mt-6")}>
+                <button type="button" onClick={carryOn} className={cn(secondaryActionClass, "mt-6")}>
                   <Play className="size-5" aria-hidden />
                   {t("playMore")}
                 </button>
@@ -528,14 +556,12 @@ export function GameScreen({
               <GameDialog tone="lost" hero={<HeartCrack className="size-11" aria-hidden />}>
                 <DialogTitle>{t("lostTitle")}</DialogTitle>
                 <p className="mt-1.5 text-sm text-muted-foreground">
-                  {lostFrom !== null && lostFrom > 1
-                    ? t("lostBlurb", { points: state.score.rawPoints })
-                    : t("lostBlurbFirst", { points: state.score.rawPoints })}
+                  {t("lostBlurb", { points: state.score.rawPoints })}
                 </p>
                 <SessionStats score={state.score} className="mt-5" />
                 <button type="button" onClick={game.restart} className={cn(primaryActionClass, "mt-6")}>
                   <Play className="size-5" fill="currentColor" aria-hidden />
-                  {lostFrom !== null && lostFrom > 1 ? t("startOver") : t("playAgain")}
+                  {t("tryLevelAgain", { level })}
                 </button>
                 <Link to="/pets" className={cn(ghostActionClass, "mt-1")}>
                   <PetArt species={shown?.species ?? "horse"} className="size-7" />
@@ -592,8 +618,8 @@ export function GameScreen({
                     </button>
                   </>
                 ) : (
-                  <button type="button" onClick={game.restart} className={cn(primaryActionClass, "mt-6")}>
-                    {t("playAgain")}
+                  <button type="button" onClick={carryOn} className={cn(primaryActionClass, "mt-6")}>
+                    {t(state.won || !settings.goalEnabled ? "playAgain" : "keepPlaying")}
                   </button>
                 )}
 
@@ -619,25 +645,34 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      <AnimatePresence>{touring && <Onboarding settings={settings} onDone={endTour} />}</AnimatePresence>
+      <AnimatePresence>{touring && <Onboarding settings={settings} brief={!hasOnboarded()} onDone={endTour} />}</AnimatePresence>
+      <AnimatePresence>
+        {menuOpen && (
+          <GameMenu
+            pairCode={pairCode}
+            onClose={() => showMenu(false)}
+            onHowToPlay={() => {
+              // The tour stops the clock itself, and starts it again when done.
+              dialogPausedGame.current = false;
+              setMenuOpen(false);
+              setTouring(true);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <BottomBar className="grid-cols-[1fr_auto_auto_auto_1fr] gap-2 max-[420px]:gap-1 sm:gap-3">
-        {/* The grown-up corners: small and quiet, one at each end, well away
-            from the buttons a child is meant to use. */}
-        <div className="flex items-center gap-0.5 justify-self-start rounded-full bg-muted/70 p-0.5 max-[420px]:flex-col">
-          <button
-            type="button"
-            onClick={() => setTouring(true)}
-            aria-label={t("howToPlay")}
-            title={t("howToPlay")}
-            className={dockIconClass}
-          >
-            <CircleHelp className="size-5" aria-hidden />
-          </button>
-          <Link to="/parent" aria-label={t("parentDashboard")} className={dockIconClass}>
-            <Settings2 className="size-5" aria-hidden />
-          </Link>
-        </div>
+        {/* One quiet button for everything that is not playing, well away from
+            the buttons a child is meant to use. */}
+        <button
+          type="button"
+          onClick={() => showMenu(true)}
+          aria-label={t("menu")}
+          title={t("menu")}
+          className={cn(dockIconClass, "justify-self-start bg-muted/70")}
+        >
+          <Menu className="size-5" aria-hidden />
+        </button>
 
         {/* The lifelines flank the centre button. A slot is kept even when one
             is switched off, so the centre stays dead centre; one that is on but
@@ -664,43 +699,21 @@ export function GameScreen({
             living in it and a pause badge to say what a tap does. One that
             needs care wiggles, and gets a dot — a nudge that needs no reading. */}
         <div className="relative -my-5 size-18 justify-self-center">
-        <PetEncouragement outcome={outcome} helped={state.usedHalfHalf || state.usedVisualHint}
-          hidden={state.phase === "finished" || state.paused || touring || rewardsOpen} />
         <Link
           to="/pets"
           aria-label={t("pauseAndPets")}
           className="relative flex size-18 items-center justify-center rounded-full border-b-4 border-black/15 bg-linear-to-b from-secondary to-accent shadow-[0_8px_18px_-6px_var(--primary)] ring-4 ring-card transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-95 active:border-b-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <motion.span
-            className="flex"
-            animate={
-              needy && !asleep
-                ? { rotate: [0, -12, 12, -8, 0], y: 0 }
-                : asleep || shown?.alive === false
-                  ? { rotate: 0, y: 0 }
-                  : { rotate: 0, y: [0, -3, 0] }
-            }
-            transition={
-              needy && !asleep
-                ? { duration: 0.7, repeat: Infinity, repeatDelay: 1.6 }
-                : { duration: 2.2, repeat: Infinity, ease: "easeInOut" }
-            }
-          >
+          <span className={cn("flex", needy && !asleep ? "loop-wiggle" : !asleep && shown?.alive !== false && "loop-bob")}>
             {/* Keyed on the mood so waking up is a pop, not a quiet swap. */}
-            <motion.span
-              key={shown ? shownMood(stable, shown) : "none"}
-              className="flex"
-              initial={{ scale: 0.6 }}
-              animate={{ scale: 1 }}
-              transition={{ type: "spring", stiffness: 500, damping: 12 }}
-            >
+            <span key={shown ? shownMood(stable, shown) : "none"} className="pop-in flex">
               <PetArt
                 species={shown?.species ?? "horse"}
                 mood={shown ? shownMood(stable, shown) : "ok"}
-                className={cn("size-12", shown && !shown.alive && "grayscale")}
+                className="size-12"
               />
-            </motion.span>
-          </motion.span>
+            </span>
+          </span>
           <span className="absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full border-[3px] border-card bg-primary text-primary-foreground shadow">
             <Pause className="size-3" fill="currentColor" strokeWidth={0} aria-hidden />
           </span>
@@ -717,20 +730,18 @@ export function GameScreen({
           <PowerButton
             icon={<Eye className="size-5" aria-hidden />}
             onClick={toggleHint}
-            disabled={!canShowHint || revealed}
+            // After a miss the picture is there to learn from, and free.
+            disabled={!canShowHint || (revealed && !waiting)}
+            invite={waiting && !hintOpen}
             active={hintOpen}
             aria-expanded={hintOpen}
-            aria-label={hintOpen ? t("hideHint") : `${t("showHint")} (${t("hintCost")})`}
+            aria-label={hintOpen ? t("hideHint") : (waiting ? t("showHint") : `${t("showHint")} (${t("hintCost")})`)}
           />
         ) : (
           <span className="size-12" aria-hidden />
         )}
 
-        <div className="flex items-center gap-0.5 justify-self-end max-[480px]:grid max-[480px]:grid-cols-2">
-          <BackupButton />
-          {pairCode && <PairCodeBadge pairCode={pairCode} />}
-          <MotionSetting compact />
-        </div>
+        <SpeakButton text={spokenSum(problem.prompt, lang)} className="justify-self-end" />
       </BottomBar>
       <LevelRewards open={rewardsOpen} onOpenChange={showRewards} level={level} baseGoal={baseSettings.goalTarget}
         prestigeLevels={stable.prestigeLevels ?? 0} earnedLevels={completedLevels(level, state.won)}
@@ -738,6 +749,12 @@ export function GameScreen({
         goalEnabled={baseSettings.goalEnabled} onPrestige={prestige} />
     </main>
   );
+}
+
+function NoteIcon({ icon }: { icon: Note["icon"] }) {
+  if (icon === "coin") return <CoinIcon className="size-6 shrink-0" />;
+  const Icon = NOTE_ICON[icon];
+  return <Icon className="size-5 shrink-0 text-primary" aria-hidden />;
 }
 
 /** Coins earned, as a gold card that pops in after the numbers have counted up. */

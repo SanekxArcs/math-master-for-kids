@@ -8,11 +8,9 @@ const KEY = "math_master_level";
 /**
  * The level is kept apart from the session on purpose.
  *
- * A session is one sitting and is forgotten after a few hours; a level is
- * something the child earned and expects to still have tomorrow. It goes down
- * only one way: losing a game — the points sunk to minus a quarter of the goal
- * — sends the child back to level 1, and that is a rule of the game, spelled
- * out on screen, never something that happens quietly.
+ * A session is one try at a level; the level is something the child earned and
+ * expects to still have tomorrow. Losing a game costs that try, never the level:
+ * it goes back to 1 only when the child chooses prestige.
  */
 export function readLevel(): number {
   if (typeof localStorage === "undefined") return 1;
@@ -84,20 +82,11 @@ export function setLevel(level: number): void {
 
 export function useLocalLevel() {
   const level = useSyncExternalStore(subscribe, getSnapshot, () => 1);
-  // Stamped like the reset: the level travels inside the stable's backup, and
+  // Stamped: the level travels inside the stable's backup, and
   // only a strictly newer stamp wins. An unstamped level-up was sent with the
   // old stamp, so it could be overwritten or ping-pong between two devices.
   const advance = useCallback(() => {
     raiseLevel(getSnapshot() + 1);
   }, []);
-  /**
-   * Back to level 1 after a lost game. The stable is stamped too, because the
-   * level travels inside its backup: without a newer stamp the backup would
-   * look newer and hand the old level straight back.
-   */
-  const reset = useCallback(() => {
-    setLevel(1);
-    touchStable();
-  }, []);
-  return [level, advance, reset] as const;
+  return [level, advance] as const;
 }

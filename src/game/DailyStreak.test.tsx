@@ -12,7 +12,7 @@ it("shows a pending daily bonus and opens seven-day reward details", () => {
   const yesterday = new Date(2026, 9, 28, 12).getTime();
   try {
     render(<I18nProvider><DailyStreak stable={{ ...NEW_STABLE, dailyStreak: 3, lastBonusDay: dayKey(yesterday) }} /></I18nProvider>);
-    fireEvent.click(screen.getByRole("button", { name: /Daily streak: 3\/7. First round today: \+20/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Daily streak: 3\/7. Today: 0\/10 right → \+20/ }));
     expect(screen.getAllByRole("listitem")).toHaveLength(7);
     expect(screen.getByText("+35")).toBeInTheDocument();
     expect(screen.getByText(/Miss a day and start again/)).toBeInTheDocument();

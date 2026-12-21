@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
  * combo, coins — and this bar is for doing. Three columns, so a middle button
  * stays centred whatever sits either side of it.
  *
- * The game screen splits it five ways instead — tray, lifeline, pause,
- * lifeline, pets — so pause sits in a cluster like a controller's centre.
+ * The game screen splits it five ways instead: menu, lifeline, pets, lifeline,
+ * read aloud, so the pet sits in a cluster like a controller's centre.
  *
  * Styled as the twin of the HUD panel — a floating frosted dock the same width
  * — so the screen is framed by one instrument above and one below.
@@ -50,4 +50,4 @@ export function BottomBar({
 
 /** The small round icon buttons in the dock's side tray. One look for all of them. */
 export const dockIconClass =
-  "flex size-10 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-card hover:text-foreground active:scale-90 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";
+  "flex size-11 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-card hover:text-foreground active:scale-90 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";

@@ -1,4 +1,3 @@
-import { motion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 interface PowerButtonProps {
@@ -10,6 +9,8 @@ interface PowerButtonProps {
   disabled?: boolean;
   /** Toggled on, like an open hint. */
   active?: boolean;
+  /** Worth a tap right now: it wiggles. */
+  invite?: boolean;
   /** 0..1 while recharging; drawn as a ring filling round the button. */
   charge?: number | null;
 }
@@ -25,6 +26,7 @@ export function PowerButton({
   onClick,
   disabled = false,
   active = false,
+  invite = false,
   charge = null,
   ...aria
 }: PowerButtonProps) {
@@ -32,16 +34,16 @@ export function PowerButton({
   const C = 2 * Math.PI * R;
 
   return (
-    <motion.button
+    <button
       type="button"
       onClick={onClick}
       disabled={disabled}
       title={aria["aria-label"]}
-      whileTap={disabled ? {} : { scale: 0.9 }}
       {...aria}
       className={cn(
         "relative flex size-12 shrink-0 items-center justify-center rounded-full border-b-4 transition-[translate,border-width,background-color,color,box-shadow] duration-150",
         "focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none",
+        invite && "loop-wiggle",
         disabled
           ? "cursor-default border-black/5 bg-muted text-muted-foreground/60"
           : active
@@ -70,6 +72,6 @@ export function PowerButton({
           />
         </svg>
       )}
-    </motion.button>
+    </button>
   );
 }

@@ -1,4 +1,4 @@
-import type { GameSettings } from "./types.ts";
+import type { Difficulty, GameSettings } from "./types.ts";
 import { penaltyFor, type ScoreState } from "./scoring.ts";
 
 /** Each level asks for half again as many points as the one before. */
@@ -58,17 +58,16 @@ export const LOSS_SHARE = 0.25;
  * The points below zero that end the game: a quarter of the goal being
  * played to, so a bigger level can absorb a proportionally bigger bad run.
  */
-export function lossLimit(goal: number): number {
-  // Never so small that a single first mistake loses the game: on a goal of
-  // 40 or less a quarter is no more than the first penalty itself.
-  return Math.max(penaltyFor(1) + 1, Math.ceil(goal * LOSS_SHARE));
+export function lossLimit(goal: number, difficulty: Difficulty = "medium"): number {
+  // Never so small that a single first mistake loses a game with a tiny goal.
+  return Math.max(penaltyFor(1, difficulty) + 1, Math.ceil(goal * LOSS_SHARE));
 }
 
 /**
- * Lost: the true total has sunk to minus a quarter of the goal. The level is
- * then gone too — the child starts again from level 1. Only a game with a
- * goal can be lost; with the goal switched off there is no level to lose.
+ * Lost: the true total has sunk to minus a quarter of the goal. The child
+ * tries the same level again; levels already climbed are never taken back.
+ * Only a game with a goal can be lost.
  */
 export function isGameLost(score: ScoreState, settings: GameSettings): boolean {
-  return settings.goalEnabled && score.rawPoints <= -lossLimit(settings.goalTarget);
+  return settings.goalEnabled && score.rawPoints <= -lossLimit(settings.goalTarget, settings.difficulty);
 }

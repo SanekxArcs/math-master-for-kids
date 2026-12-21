@@ -95,19 +95,13 @@ export function Zzz({ x, y }: { x: number; y: number }) {
   );
 }
 
-export function Halo({ x, y }: { x: number; y: number }) {
+/** The vet's sign over a pet that is staying at the clinic. */
+export function VetSign({ x, y }: { x: number; y: number }) {
   return (
-    <ellipse
-      className="pet-halo"
-      style={origin(x, y)}
-      cx={x}
-      cy={y}
-      rx="14"
-      ry="4"
-      fill="none"
-      stroke="#facc15"
-      strokeWidth="3"
-    />
+    <g className="pet-vet" style={origin(x, y)}>
+      <circle cx={x} cy={y + 2} r="11" fill="#fff" stroke="#ef4444" strokeWidth="2.5" />
+      <path d={`M${x} ${y - 4}v12M${x - 6} ${y + 2}h12`} stroke="#ef4444" strokeWidth="4" strokeLinecap="round" />
+    </g>
   );
 }
 

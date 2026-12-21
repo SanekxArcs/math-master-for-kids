@@ -1,5 +1,6 @@
 import { MotionSetting } from "@/components/MotionSetting";
-import { motion, useReducedMotion } from "@/lib/motion";
+import { memo } from "react";
+import { motion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -56,38 +57,29 @@ const SYMBOLS = [
   { char: "−", left: "82%", top: "82%", size: "text-6xl", hue: "var(--option-5)", delay: 2.4 },
 ];
 
-/** Decoration only: coloured glows and symbols drifting slowly up and down. */
-export function Backdrop() {
-  const reduce = useReducedMotion();
+/**
+ * Decoration only: coloured glows and symbols. On the first screens the symbols
+ * drift slowly; behind a sum they stay `still`, because nothing should move at
+ * the edge of a child's eye while they count.
+ */
+export const Backdrop = memo(function Backdrop({ still = false }: { still?: boolean }) {
   return (
     <div className="welcome-backdrop pointer-events-none absolute inset-0" aria-hidden>
       <span className="absolute -left-24 -top-24 size-80 rounded-full" style={{ background: "radial-gradient(circle, var(--primary), transparent 70%)", opacity: 0.2 }} />
       <span className="absolute -right-24 top-1/3 size-72 rounded-full" style={{ background: "radial-gradient(circle, var(--option-3), transparent 70%)", opacity: 0.2 }} />
       <span className="absolute -bottom-24 left-1/4 size-80 rounded-full" style={{ background: "radial-gradient(circle, var(--option-0), transparent 70%)", opacity: 0.2 }} />
       {SYMBOLS.map((symbol) => (
-        <motion.span
+        <span
           key={symbol.char + symbol.left}
-          className={cn("absolute font-display font-black opacity-25", symbol.size)}
-          style={{ left: symbol.left, top: symbol.top, color: symbol.hue }}
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={
-            reduce
-              ? { opacity: 0.25, scale: 1 }
-              : { opacity: 0.25, scale: 1, y: [0, -18, 0], rotate: [0, 8, 0] }
-          }
-          transition={{
-            opacity: { duration: 0.6, delay: symbol.delay * 0.2 },
-            scale: { duration: 0.6, delay: symbol.delay * 0.2 },
-            y: { duration: 6, repeat: Infinity, ease: "easeInOut", delay: symbol.delay },
-            rotate: { duration: 6, repeat: Infinity, ease: "easeInOut", delay: symbol.delay },
-          }}
+          className={cn("absolute font-display font-black opacity-25", symbol.size, !still && "loop-drift")}
+          style={{ left: symbol.left, top: symbol.top, color: symbol.hue, animationDelay: `${symbol.delay}s` }}
         >
           {symbol.char}
-        </motion.span>
+        </span>
       ))}
     </div>
   );
-}
+});
 
 /**
  * The card itself, with its badge. `heroKey` remounts the badge's contents,

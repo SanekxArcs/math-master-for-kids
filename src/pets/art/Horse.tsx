@@ -3,7 +3,7 @@ import { AccessoryShape } from "./accessories";
 import {
   BLUSH,
   EYE,
-  Halo,
+  VetSign,
   MudSplats,
   Rumble,
   SICK_BLUSH,
@@ -178,7 +178,7 @@ function HorseLike({ mood, mud, worn, palette: p, unicorn = false }: SpeciesArtP
         </g>
 
         {mood === "asleep" && <Zzz x={176} y={30} />}
-        {mood === "gone" && <Halo x={156} y={16} />}
+        {mood === "gone" && <VetSign x={156} y={16} />}
         {mood === "sad" && <Tear x={166} y={58} />}
         {mood === "hungry" && <Rumble x={92} y={160} color={p.mouth} />}
         {mood === "happy" && <Sparkles points={SPARKLES} />}

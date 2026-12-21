@@ -115,6 +115,11 @@ describe("translate", () => {
       multiplier: "1.05×",
       levels: 5,
       bonus: 5,
+      done: 4,
+      goal: 10,
+      answer: 56,
+      sum: "7 × 8 = 56",
+      action: "Feed",
     };
     for (const lang of LANGS) {
       for (const key of KEYS) {
@@ -142,6 +147,13 @@ describe("isLang", () => {
 });
 
 describe("plurals", () => {
+  it("agrees with the numbers in the picture hints", () => {
+    expect(translate("uk", "groupsOf", { groups: 3, perGroup: 4 })).toBe("3 групи по 4");
+    expect(translate("uk", "groupsOf", { groups: 7, perGroup: 4 })).toBe("7 груп по 4");
+    expect(translate("pl", "addPicture", { a: 2, b: 5 })).toBe("2 kropki i jeszcze 5");
+    expect(translate("en", "groupsOf", { groups: 1, perGroup: 4 })).toBe("1 group of 4");
+  });
+
   it("picks each language's own form for the count", () => {
     expect(translate("en", "coinsEarned", { coins: 1 })).toBe("+1 coin");
     expect(translate("en", "coinsEarned", { coins: 5 })).toBe("+5 coins");

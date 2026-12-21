@@ -13,7 +13,7 @@
   overflow: visible;
 }
 
-.pet :is(.pet-bob, .pet-body, .pet-tail, .pet-head, .pet-eye, .pet-ear, .pet-ear-alt, .pet-nose, .pet-paw, .pet-shadow, .pet-halo, .pet-tear, .pet-rumble) {
+.pet :is(.pet-bob, .pet-body, .pet-tail, .pet-head, .pet-eye, .pet-ear, .pet-ear-alt, .pet-nose, .pet-paw, .pet-shadow, .pet-tear, .pet-rumble) {
   transform-box: view-box;
 }
 
@@ -76,13 +76,9 @@
   animation: pet-z 2.7s ease-out infinite;
 }
 
-/* Gone: faded, floating, still. */
-.mood-gone {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
-.mood-gone .pet-bob { animation: pet-float 3s ease-in-out infinite; }
-.mood-gone :is(.pet-body, .pet-tail, .pet-head, .pet-ear, .pet-ear-alt, .pet-nose) { animation: none; }
+/* With the vet: resting, eyes shut, still. */
+.mood-gone { filter: saturate(0.7); }
+.mood-gone :is(.pet-bob, .pet-body, .pet-tail, .pet-head, .pet-ear, .pet-ear-alt, .pet-nose) { animation: none; }
 
 .pet-sparkle {
   transform-box: fill-box;
@@ -90,7 +86,6 @@
   animation: pet-twinkle 1.8s ease-in-out infinite;
 }
 .pet-tear { animation: pet-drip 2.2s ease-in infinite; }
-.pet-halo { animation: pet-halo 2.4s ease-in-out infinite; }
 .pet-rumble { animation: pet-rumble 0.9s ease-in-out infinite; }
 
 /*
@@ -181,10 +176,6 @@
   0%, 100% { transform: rotate(-2deg); }
   50% { transform: rotate(3deg); }
 }
-@keyframes pet-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
 @keyframes pet-twinkle {
   0%, 100% { transform: scale(0.4); opacity: 0; }
   50% { transform: scale(1); opacity: 1; }
@@ -193,10 +184,6 @@
   0% { transform: translateY(0); opacity: 0; }
   20% { opacity: 1; }
   100% { transform: translateY(12px); opacity: 0; }
-}
-@keyframes pet-halo {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
 }
 @keyframes pet-rumble {
   0%, 100% { transform: translateX(0); opacity: 0.4; }

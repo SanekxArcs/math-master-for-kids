@@ -92,6 +92,20 @@ function optionButtons() {
     .filter((button) => button.getAttribute("aria-label")?.startsWith("Answer "));
 }
 
+/** Answers wrongly, then taps the right tile to go on, once the board accepts it. */
+async function missAndGoOn(user: ReturnType<typeof userEvent.setup>) {
+  const answer = solveVisibleQuestion();
+  await user.click(optionButtons().find((b) => Number(b.textContent) !== answer)!);
+  const onwards = await screen.findByRole("button", { name: `Tap ${answer}` });
+  await pause(550);
+  await user.click(onwards);
+  await waitFor(() => expect(screen.queryByRole("button", { name: `Tap ${answer}` })).toBeNull());
+  // Taps right after a new question are ignored: they were aimed at the last one.
+  await pause(300);
+}
+
+const pause = (ms: number) => act(() => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+
 describe("GameScreen", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -132,13 +146,50 @@ describe("GameScreen", () => {
 
     // Twice: the answer's own verdict, and the total in the HUD, which now
     // shows below zero rather than hiding the cost at 0.
-    const shown = await screen.findAllByText("-10");
+    const shown = await screen.findAllByText("-5");
     expect(shown).toHaveLength(2);
     expect(shown.some((element) => element.closest("header"))).toBe(true);
     // The meter must warn what the next mistake costs — an invisible escalation
     // just feels like the game turned against them.
-    expect(await screen.findByText("−25")).toBeInTheDocument();
+    expect(await screen.findByText("−10")).toBeInTheDocument();
     expect(screen.getByText("Next mistake")).toBeInTheDocument();
+  });
+
+  it("waits after a mistake until the right answer is tapped", async () => {
+    const user = userEvent.setup();
+    renderGame({ difficulty: "medium", timerEnabled: false, goalEnabled: false });
+
+    const prompt = screen.getByRole("heading", { level: 1 }).textContent;
+    const answer = solveVisibleQuestion();
+    await user.click(optionButtons().find((b) => Number(b.textContent) !== answer)!);
+    expect(screen.getByText(`Not quite. ${prompt} = ${answer}`)).toBeInTheDocument();
+
+    // Longer than a right answer stays up: nothing moves on by itself.
+    await pause(1500);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(prompt);
+    // The picture is free now, so its price is gone from the button.
+    expect(screen.getByRole("button", { name: "Show hint" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: `Tap ${answer}` }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe(prompt));
+  });
+
+  it("has no 50:50 on Easy, where it would leave only the answer", () => {
+    renderGame({ difficulty: "easy", timerEnabled: false, halfHalfEnabled: true });
+    expect(screen.queryByRole("button", { name: /Use 50:50/ })).toBeNull();
+  });
+
+  it("pays the daily bonus for ten right answers, without a level won", async () => {
+    const user = userEvent.setup();
+    const today = new Date();
+    const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
+    localStorage.setItem("math_master_practice", JSON.stringify({ day, count: 9 }));
+    renderGame({ timerEnabled: false, goalEnabled: true, goalTarget: 500 });
+
+    await user.click(screen.getByRole("button", { name: `Answer ${solveVisibleQuestion()}` }));
+    expect(await screen.findByText(/10 right answers today! \+5/)).toBeInTheDocument();
+    expect(stable().coins).toBe(NEW_STABLE.coins + 5);
+    expect(stable().dailyStreak).toBe(1);
   });
 
   it("50:50 dims half the wrong tiles and never the answer", async () => {
@@ -205,6 +256,7 @@ describe("GameScreen", () => {
         },
         { timeout: 4000 },
       );
+      await pause(300);
     }
   }, 20_000);
 
@@ -262,7 +314,7 @@ describe("GameScreen", () => {
     expect(screen.getByRole("button", { name: "Play again" })).toBeInTheDocument();
   });
 
-  it("shows how to play on the first visit, with the clock stopped, and again from the ? button", async () => {
+  it("shows how to play on the first visit, with the clock stopped, and all of it again from the menu", async () => {
     const user = userEvent.setup();
     localStorage.setItem("math_master_onboarded", "never");
     renderGame({ timerEnabled: false, goalEnabled: false });
@@ -275,6 +327,9 @@ describe("GameScreen", () => {
     await user.click(within(tour).getByRole("button", { name: /Next/ }));
     expect(await within(tour).findByText("Tap the right answer")).toBeInTheDocument();
 
+    // The first visit is three slides, not eleven.
+    expect(within(tour).getByRole("button", { name: "Step 2 of 3" })).toBeInTheDocument();
+
     await user.click(within(tour).getByRole("button", { name: /Skip/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(localStorage.getItem("math_master_onboarded")).toBe("1");
@@ -282,8 +337,10 @@ describe("GameScreen", () => {
     await user.click(screen.getByRole("button", { name: `Answer ${solveVisibleQuestion()}` }));
     expect(await screen.findByText("+10")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "How to play" }));
-    expect(await screen.findByRole("dialog", { name: "How to play" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Menu" })).getByRole("button", { name: "How to play" }));
+    const full = await screen.findByRole("dialog", { name: "How to play" });
+    expect(within(full).getAllByRole("button", { name: /Step/ }).length).toBeGreaterThan(8);
   });
 
   it("pauses by going to see the pets", async () => {
@@ -393,64 +450,40 @@ describe("GameScreen", () => {
     expect(within(header!).getByRole("progressbar", { name: "" })).toHaveAttribute("aria-valuenow", "0");
   });
 
-  it("loses the game, and the level, when the points sink to a quarter of the goal below zero", async () => {
+  it("loses the game a quarter of the goal below zero, and keeps the level", async () => {
     const user = userEvent.setup();
     localStorage.setItem("math_master_level", "2");
-    // Level 2 of a 20-point goal plays to 30. A quarter of that is less than
-    // one penalty, so the limit is floored at -11: the first mistake (-10)
-    // survives, the second (-25 more) loses the game.
-    renderGame({ difficulty: "medium", timerEnabled: false, goalEnabled: true, goalTarget: 20 });
-
-    const miss = async () => {
-      const answer = solveVisibleQuestion();
-      await user.click(optionButtons().find((b) => Number(b.textContent) !== answer)!);
-    };
-    await miss();
-    expect(await screen.findAllByText("-10")).not.toHaveLength(0);
-    expect(screen.queryByRole("dialog")).toBeNull();
-
-    // Wait for the next question, then miss again.
-    const before = optionButtons().map((b) => b.getAttribute("aria-label")).join();
-    await waitFor(
-      () => expect(optionButtons().map((b) => b.getAttribute("aria-label")).join()).not.toBe(before),
-      { timeout: 4000 },
-    );
-    await miss();
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Oh no, game over!")).toBeInTheDocument();
-    expect(localStorage.getItem("math_master_level")).toBe("1");
-
-    await user.click(within(dialog).getByRole("button", { name: "Start again from level 1" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(within(document.querySelector("header")!).getByText("Lv 1")).toBeInTheDocument();
-  });
-
-  it("still says \"back to level 1\" when a lost game is reloaded", async () => {
-    const user = userEvent.setup();
-    localStorage.setItem("math_master_level", "2");
+    // Level 2 of a 20-point goal plays to 30. The limit is -8: the first
+    // mistake (-5) survives, the second (-10 more) ends the game.
     const options = { difficulty: "medium" as const, timerEnabled: false, goalEnabled: true, goalTarget: 20 };
     const first = renderGame(options);
 
-    // Two misses lose level 2 (see the test above).
-    const miss = async () => {
-      const answer = solveVisibleQuestion();
-      await user.click(optionButtons().find((b) => Number(b.textContent) !== answer)!);
-    };
-    await miss();
-    const before = optionButtons().map((b) => b.getAttribute("aria-label")).join();
-    await waitFor(
-      () => expect(optionButtons().map((b) => b.getAttribute("aria-label")).join()).not.toBe(before),
-      { timeout: 4000 },
-    );
-    await miss();
-    await screen.findByText("Oh no, game over!");
+    await missAndGoOn(user);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const answer = solveVisibleQuestion();
+    await user.click(optionButtons().find((b) => Number(b.textContent) !== answer)!);
 
-    // The level is already back at 1, so only the stored note can tell.
+    expect(await screen.findByText("Oh no, game over!")).toBeInTheDocument();
+    expect(localStorage.getItem("math_master_level")).toBe("2");
+
+    // Still lost, and still level 2, after a reload.
     first.unmount();
     renderGame(options);
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: "Start again from level 1" })).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Oh no, game over!" });
+    await user.click(within(dialog).getByRole("button", { name: "Try level 2 again" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(document.querySelector("header")!).getByText("Lv 2")).toBeInTheDocument();
+  });
+
+  it("keeps the points of a level across finishing for the day", async () => {
+    const user = userEvent.setup();
+    renderGame({ timerEnabled: false, goalEnabled: true, goalTarget: 500 });
+    await user.click(screen.getByRole("button", { name: `Answer ${solveVisibleQuestion()}` }));
+    await finishForToday(user);
+
+    await user.click(within(await screen.findByRole("dialog", { name: "Nice work!" })).getByRole("button", { name: "Keep playing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(document.querySelector("header")!).getByText("/ 500").previousSibling).toHaveTextContent("10");
   });
 
   it("does not move a child up for stopping early", async () => {
@@ -460,7 +493,7 @@ describe("GameScreen", () => {
     await finishForToday(user);
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: "Play again" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep playing" })).toBeInTheDocument();
     expect(within(dialog).queryByText(/Play level/)).toBeNull();
   });
 
@@ -475,7 +508,7 @@ describe("GameScreen", () => {
     const dialog = await screen.findByRole("dialog");
     // One coin for a goal of 5, plus the first win of the day.
     expect(within(dialog).getByText(/\+1 coin\b/)).toBeInTheDocument();
-    expect(within(dialog).getByText("+5 first win today!")).toBeInTheDocument();
+    expect(within(dialog).getByText("+5 daily bonus!")).toBeInTheDocument();
     expect(coins()).toBe(16);
 
     first.unmount();

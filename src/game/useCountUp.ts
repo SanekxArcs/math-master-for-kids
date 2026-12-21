@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { isLite } from "@/lib/lite";
 import { useReducedMotion } from "@/lib/motionPreference";
 
 /**
@@ -14,7 +15,8 @@ import { useReducedMotion } from "@/lib/motionPreference";
  * totals on a summary card, counted up from 0 as the card opens.
  */
 export function useCountUp(target: number, durationMs = 650, from?: number): number {
-  const reduce = useReducedMotion();
+  // Rolling digits re-render every frame: a weak tablet just shows the total.
+  const reduce = useReducedMotion() || isLite();
   const [shown, setShown] = useState(from ?? target);
   const current = useRef(from ?? target);
 

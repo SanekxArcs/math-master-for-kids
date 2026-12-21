@@ -59,9 +59,10 @@ describe("losing", () => {
   });
 
   it("never loses the game on a single first mistake, however small the goal", () => {
-    // A quarter of 20 is 5, less than the first penalty of 10.
-    expect(lossLimit(20)).toBe(11);
-    expect(isGameLost(score(-10), { ...settings, goalTarget: 20 })).toBe(false);
+    // A quarter of 20 is 5, no more than the first penalty on Medium.
+    expect(lossLimit(20)).toBe(6);
+    expect(isGameLost(score(-5), { ...settings, goalTarget: 20 })).toBe(false);
+    expect(lossLimit(20, "expert")).toBe(14);
   });
 
   it("cannot be lost without a goal", () => {

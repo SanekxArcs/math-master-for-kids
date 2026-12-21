@@ -1,5 +1,5 @@
-import { motion, type MotionStyle } from "@/lib/motion";
-import { Check, Delete } from "lucide-react";
+import type { CSSProperties } from "react";
+import { ArrowRight, Check, Delete } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/useI18n";
 
@@ -9,6 +9,8 @@ interface NumpadProps {
   onDigit: (digit: string) => void;
   onBackspace: () => void;
   onSubmit: () => void;
+  /** Set after a miss: the check key becomes "next". */
+  onNext?: (() => void) | undefined;
 }
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -21,7 +23,7 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
  * No display of its own: what is typed appears in the sum's answer slot, right
  * where the answer belongs.
  */
-export function Numpad({ value, revealed, onDigit, onBackspace, onSubmit }: NumpadProps) {
+export function Numpad({ value, revealed, onDigit, onBackspace, onSubmit, onNext }: NumpadProps) {
   const { t } = useI18n();
   const disabled = revealed;
 
@@ -42,11 +44,18 @@ export function Numpad({ value, revealed, onDigit, onBackspace, onSubmit }: Nump
       <NumKey index={10} label="0" disabled={disabled} onClick={() => onDigit("0")} />
       <NumKey
         index={11}
-        label={<Check className="size-8" strokeWidth={3.5} aria-hidden />}
-        ariaLabel={t("checkAnswer")}
-        disabled={disabled || value.length === 0}
-        onClick={onSubmit}
+        label={
+          onNext ? (
+            <ArrowRight className="size-8" strokeWidth={3.5} aria-hidden />
+          ) : (
+            <Check className="size-8" strokeWidth={3.5} aria-hidden />
+          )
+        }
+        ariaLabel={onNext ? t("onbNext") : t("checkAnswer")}
+        disabled={onNext ? false : disabled || value.length === 0}
+        onClick={onNext ?? onSubmit}
         tone="primary"
+        pulse={onNext !== undefined}
       />
     </div>
   );
@@ -65,6 +74,7 @@ function NumKey({
   disabled,
   onClick,
   tone = "default",
+  pulse = false,
 }: {
   index: number;
   label: React.ReactNode;
@@ -72,27 +82,26 @@ function NumKey({
   disabled: boolean;
   onClick: () => void;
   tone?: keyof typeof TONE_HUE;
+  pulse?: boolean;
 }) {
   return (
-    <motion.button
+    <button
       type="button"
       disabled={disabled}
       onClick={onClick}
       aria-label={ariaLabel}
       data-tone={tone === "primary" ? "solid" : undefined}
       data-state={disabled ? "dim" : undefined}
-      initial={{ opacity: 0, y: 16, scale: 0.8 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ type: "spring", stiffness: 420, damping: 24, delay: index * 0.025 }}
-      whileTap={disabled ? {} : { scale: 0.95 }}
+      data-next={pulse || undefined}
+      data-deal
       className={cn(
         // 64px minimum target: a seven-year-old's aim on a moving tablet.
         "answer-tile flex min-h-16 items-center justify-center font-display text-3xl font-black tabular-nums",
         "disabled:cursor-default",
       )}
-      style={{ "--tile": TONE_HUE[tone] } as MotionStyle}
+      style={{ "--tile": TONE_HUE[tone], "--stagger": `${index * 0.025}s` } as CSSProperties}
     >
       {label}
-    </motion.button>
+    </button>
   );
 }

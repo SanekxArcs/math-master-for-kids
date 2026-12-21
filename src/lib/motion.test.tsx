@@ -65,13 +65,13 @@ it("keeps the countdown functional without animation and stops ticking at the de
   setMotionReduced(true);
   const frame = vi.spyOn(window, "requestAnimationFrame");
   const askedAt = Date.now();
-  const view = render(<TimerBar askedAt={askedAt} seconds={10} running />);
+  const view = render(<I18nProvider><TimerBar askedAt={askedAt} seconds={10} running /></I18nProvider>);
   act(() => { vi.advanceTimersByTime(5000); });
   expect(screen.getByRole("timer").firstElementChild).toHaveStyle({ transform: "scaleX(0.5)" });
-  view.rerender(<TimerBar askedAt={askedAt} seconds={10} running={false} />);
+  view.rerender(<I18nProvider><TimerBar askedAt={askedAt} seconds={10} running={false} /></I18nProvider>);
   act(() => { vi.advanceTimersByTime(1000); });
   expect(screen.getByRole("timer").firstElementChild).toHaveStyle({ transform: "scaleX(0.5)" });
-  view.rerender(<TimerBar askedAt={askedAt + 1000} seconds={10} running />);
+  view.rerender(<I18nProvider><TimerBar askedAt={askedAt + 1000} seconds={10} running /></I18nProvider>);
   act(() => { vi.advanceTimersByTime(5000); });
   expect(screen.getByRole("timer").firstElementChild).toHaveStyle({ transform: "scaleX(0)" });
   expect(vi.getTimerCount()).toBe(0);

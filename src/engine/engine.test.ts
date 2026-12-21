@@ -288,7 +288,7 @@ describe("buildOptions", () => {
 
 describe("halfHalfRemoves", () => {
   it("always leaves the answer plus an equal number of decoys", () => {
-    expect(halfHalfRemoves("easy")).toBe(1); // 2 -> 1
+    expect(halfHalfRemoves("easy")).toBe(0); // two tiles: removing one gives it away
     expect(halfHalfRemoves("medium")).toBe(2); // 4 -> 2
     expect(halfHalfRemoves("hard")).toBe(3); // 6 -> 3
     expect(halfHalfRemoves("expert")).toBe(0);
@@ -317,23 +317,19 @@ describe("comboMultiplier", () => {
 
 describe("penaltyFor", () => {
   it("escalates and then caps", () => {
-    expect(penaltyFor(0)).toBe(0);
-    expect(penaltyFor(1)).toBe(10);
-    expect(penaltyFor(2)).toBe(25);
-    expect(penaltyFor(3)).toBe(45);
-    expect(penaltyFor(4)).toBe(70);
-    expect(penaltyFor(99)).toBe(70);
+    expect(penaltyFor(0, "medium")).toBe(0);
+    expect(penaltyFor(1, "medium")).toBe(5);
+    expect(penaltyFor(2, "medium")).toBe(10);
+    expect(penaltyFor(3, "medium")).toBe(15);
+    expect(penaltyFor(4, "medium")).toBe(20);
+    expect(penaltyFor(99, "medium")).toBe(20);
   });
 
-  it("grows faster than the combo does", () => {
-    // Four wrong answers cost more than four right ones earn, which is what
-    // makes a bad run feel urgent.
-    const earned = [1, 2, 3, 4].reduce(
-      (sum, streak) => sum + BASE_POINTS.medium * comboMultiplier(streak),
-      0,
-    );
-    const lost = [1, 2, 3, 4].reduce((sum, streak) => sum + penaltyFor(streak), 0);
-    expect(lost).toBeGreaterThan(earned);
+  it("never costs more than two right answers, and a first slip never more than one", () => {
+    for (const difficulty of ["easy", "medium", "hard", "expert"] as const) {
+      expect(penaltyFor(1, difficulty)).toBeLessThanOrEqual(BASE_POINTS[difficulty]);
+      expect(penaltyFor(99, difficulty)).toBeLessThanOrEqual(BASE_POINTS[difficulty] * 2);
+    }
   });
 });
 
@@ -455,7 +451,7 @@ describe("applyAttempt", () => {
     const result = applyAttempt(state, wrong);
     expect(result.state.goodStreak).toBe(0);
     expect(result.state.badStreak).toBe(1);
-    expect(result.delta).toBe(-10);
+    expect(result.delta).toBe(-5);
     expect(result.state.bestStreak).toBe(20);
   });
 
@@ -467,7 +463,7 @@ describe("applyAttempt", () => {
       deltas.push(result.delta);
       state = result.state;
     }
-    expect(deltas).toEqual([-10, -25, -45, -70, -70]);
+    expect(deltas).toEqual([-5, -10, -15, -20, -20]);
     expect(state.badStreak).toBe(5);
 
     const recovered = applyAttempt(state, correct);
@@ -475,11 +471,21 @@ describe("applyAttempt", () => {
     expect(recovered.state.goodStreak).toBe(1);
   });
 
+  it("ends the combo when time runs out, but takes no points and feeds no bad run", () => {
+    let state = INITIAL_SCORE;
+    for (let i = 0; i < 6; i++) state = applyAttempt(state, correct).state;
+    const out = applyAttempt(state, { ...wrong, timedOut: true });
+    expect(out.delta).toBe(0);
+    expect(out.state.rawPoints).toBe(state.rawPoints);
+    expect(out.state.goodStreak).toBe(0);
+    expect(out.state.badStreak).toBe(0);
+  });
+
   it("tracks counts and keeps the true total while flooring the display", () => {
     let state = INITIAL_SCORE;
     for (let i = 0; i < 3; i++) state = applyAttempt(state, wrong).state;
 
-    expect(state.rawPoints).toBe(-80);
+    expect(state.rawPoints).toBe(-30);
     expect(displayPoints(state)).toBe(0);
     expect(state.wrong).toBe(3);
     expect(state.correct).toBe(0);
@@ -514,5 +520,37 @@ describe("response times", () => {
     expect(clampAttemptMs(-5)).toBe(MAX_ATTEMPT_MS);
     expect(clampAttemptMs(Number.NaN)).toBe(MAX_ATTEMPT_MS);
     expect(clampAttemptMs(Number.POSITIVE_INFINITY)).toBe(MAX_ATTEMPT_MS);
+  });
+});
+
+describe("subtraction", () => {
+  const config = settings({ ops: ["sub"], limit1: 9, limit2: 9 });
+
+  it("goes past the limits to twenty, and never asks for almost nothing", () => {
+    const rng = seededRng(5);
+    const seen = new Set<string>();
+    for (let i = 0; i < 3000; i++) {
+      const problem = generateProblem(config, rng);
+      expect(problem.answer).toBeGreaterThanOrEqual(2);
+      expect(problem.a).toBeLessThanOrEqual(18);
+      expect(problem.b).toBeLessThanOrEqual(9);
+      seen.add(problem.prompt);
+    }
+    expect(seen).toContain("15 − 7");
+  });
+});
+
+describe("where the answer sits among the options", () => {
+  it("is not given away by being the middle number", () => {
+    const rng = seededRng(11);
+    const config = settings({ ops: ["mul"], difficulty: "medium" });
+    const ranks = [0, 0, 0, 0];
+    const runs = 4000;
+    for (let i = 0; i < runs; i++) {
+      const problem = generateProblem(config, rng);
+      const sorted = buildOptions(problem, "medium", rng).sort((a, b) => a - b);
+      ranks[sorted.indexOf(problem.answer)]!++;
+    }
+    for (const count of ranks) expect(count / runs).toBeGreaterThan(0.2);
   });
 });

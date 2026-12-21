@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "@/lib/motion";
 import { Sparkles, Star, TriangleAlert, Trophy } from "lucide-react";
-import { lossLimit, type ScoreState } from "@/engine";
+import { lossLimit, type Difficulty, type ScoreState } from "@/engine";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/useI18n";
 import { CoinIcon } from "@/pets/CoinCount";
@@ -14,6 +14,7 @@ import { multiplierLabel } from "./LevelRewards";
 
 export interface GameHudProps {
   score: ScoreState;
+  difficulty: Difficulty;
   level: number;
   coins: number;
   prestigeLevels?: number;
@@ -31,14 +32,12 @@ export interface GameHudProps {
  *
  * The level badge opens reward details; the remaining controls stay in the dock.
  */
-export function GameHud({ score, level, coins, prestigeLevels = 0, onLevelClick, syncStatus, goal, timer }: GameHudProps) {
+export function GameHud({ score, difficulty, level, coins, prestigeLevels = 0, onLevelClick, syncStatus, goal, timer }: GameHudProps) {
   const { t, lang } = useI18n();
   // The real total, below zero included: a wrong answer is seen to cost
   // something. Coins are still paid on the floored total, so a bad run can
   // never take coins away.
   const points = score.rawPoints;
-  const shown = useCountUp(points);
-  const shownCoins = useCountUp(coins, 900);
   const pulse = useAnswerPulse(score);
 
   return (
@@ -52,7 +51,7 @@ export function GameHud({ score, level, coins, prestigeLevels = 0, onLevelClick,
       <div className="flex flex-col gap-3 px-4 pb-3 pt-3">
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
           <LevelBadge level={level} onClick={onLevelClick} className="justify-self-start" />
-          <ComboMeter score={score} />
+          <ComboMeter score={score} difficulty={difficulty} />
           <div className="flex items-center gap-2 justify-self-end">
             {syncStatus && <SyncBadge status={syncStatus} />}
             <button type="button" onClick={onLevelClick}
@@ -61,7 +60,7 @@ export function GameHud({ score, level, coins, prestigeLevels = 0, onLevelClick,
               className="inline-flex h-10 max-w-48 items-center gap-2 rounded-full border border-border/70 bg-muted/60 py-1 pl-1 pr-2.5 shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring">
               <span role="img" aria-label={`${coins} ${t("coins", { coins })}`} className="flex min-w-0 items-center gap-1.5 text-combo-foreground dark:text-combo">
                 <CoinIcon className="size-7 shrink-0" />
-                <span className="truncate font-display text-lg font-black leading-none tabular-nums">{shownCoins.toLocaleString(lang)}</span>
+                <span className="truncate font-display text-lg font-black leading-none tabular-nums"><Rolling value={coins} ms={900} lang={lang} /></span>
               </span>
               <span className="flex shrink-0 items-center gap-1 border-l border-border pl-2 text-primary">
                 <Sparkles className="hidden size-3 shrink-0 min-[400px]:block" aria-hidden="true" />
@@ -72,10 +71,10 @@ export function GameHud({ score, level, coins, prestigeLevels = 0, onLevelClick,
         </div>
 
         {goal !== null ? (
-          <GoalBar points={points} shown={shown} goal={goal} pulse={pulse} />
+          <GoalBar points={points} limit={lossLimit(goal, difficulty)} goal={goal} pulse={pulse} />
         ) : (
           <div className="flex justify-center">
-            <Points shown={shown} pulse={pulse} />
+            <Points value={points} pulse={pulse} />
           </div>
         )}
       </div>
@@ -85,6 +84,12 @@ export function GameHud({ score, level, coins, prestigeLevels = 0, onLevelClick,
       )}
     </header>
   );
+}
+
+/** A rolling number as an element of its own, so its frames re-render nothing else. */
+function Rolling({ value, ms, lang }: { value: number; ms?: number; lang?: string }) {
+  const shown = useCountUp(value, ms);
+  return <>{lang ? shown.toLocaleString(lang) : shown}</>;
 }
 
 function LevelBadge({ level, onClick, className }: { level: number; onClick?: (() => void) | undefined; className?: string }) {
@@ -140,41 +145,31 @@ function useAnswerPulse(score: ScoreState): Pulse {
  * The points readout. A right answer pops it with a green glow, a wrong one
  * shakes it with a red one. `total` is the goal, when there is one.
  */
-function Points({ shown, total, pulse }: { shown: number; total?: number; pulse: Pulse }) {
+function Points({ value, total, pulse }: { value: number; total?: number; pulse: Pulse }) {
   const { t } = useI18n();
   return (
     <span className="relative flex shrink-0 items-baseline gap-1">
       {pulse && (
-        <motion.span
+        <span
           key={`glow-${pulse.id}`}
-          initial={{ opacity: 0.7, scale: 0.5 }}
-          animate={{ opacity: 0, scale: 1.8 }}
-          transition={{ duration: 0.6, ease: "easeOut" }}
           className={cn(
-            "pointer-events-none absolute left-1/2 top-1/2 h-8 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full blur-md",
+            "points-glow pointer-events-none absolute left-1/2 top-1/2 h-8 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full blur-md",
             pulse.kind === "gain" ? "bg-correct/60" : "bg-wrong/50",
           )}
           aria-hidden
         />
       )}
       {/* The number is its own element so it can be read — and found — alone. */}
-      <motion.span
+      <span
         key={pulse?.id ?? 0}
-        animate={
-          pulse?.kind === "gain"
-            ? { scale: [1, 1.3, 1] }
-            : pulse?.kind === "loss"
-              ? { x: [0, -6, 5, -4, 2, 0] }
-              : {}
-        }
-        transition={{ duration: 0.45, ease: "easeOut" }}
         className={cn(
+          pulse?.kind === "gain" ? "points-pop" : pulse?.kind === "loss" ? "shake" : "",
           "relative inline-block font-display text-xl font-black leading-none tabular-nums transition-colors duration-300",
-          shown < 0 ? "text-wrong" : "text-primary",
+          value < 0 ? "text-wrong" : "text-primary",
         )}
       >
-        {shown}
-      </motion.span>
+        <Rolling value={value} />
+      </span>
       <span className="relative font-display text-sm font-bold tabular-nums text-muted-foreground">
         {total !== undefined ? `/ ${total}` : t("points")}
       </span>
@@ -193,18 +188,18 @@ function Points({ shown, total, pulse }: { shown: number; total?: number; pulse:
  */
 function GoalBar({
   points,
-  shown,
+  limit,
   goal,
   pulse,
 }: {
   points: number;
-  shown: number;
+  /** How far below zero the game is lost. */
+  limit: number;
   goal: number;
   pulse: Pulse;
 }) {
   const { t } = useI18n();
   const danger = points < 0;
-  const limit = lossLimit(goal);
   const fraction = danger
     ? Math.min(1, -points / limit)
     : Math.max(0, Math.min(1, points / goal));
@@ -213,30 +208,27 @@ function GoalBar({
   return (
     <div className="flex items-center gap-2.5">
       <div
-        className="relative h-4 flex-1 rounded-full bg-muted shadow-[inset_0_1px_3px_oklch(0_0_0/0.14)]"
+        className="relative h-4 flex-1 overflow-hidden rounded-full bg-muted shadow-[inset_0_1px_3px_oklch(0_0_0/0.14)]"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={danger ? limit : goal}
         aria-valuenow={danger ? Math.min(-points, limit) : Math.max(0, Math.min(points, goal))}
         {...(danger ? { "aria-label": t("lossLimitLabel", { points: -limit }) } : {})}
       >
-        <motion.div
+        {/* Slid along rather than resized: moving a layer costs no layout. */}
+        <div
           className={cn(
-            "hud-sheen relative h-full overflow-hidden rounded-full bg-linear-to-r",
-            danger
-              ? "from-wrong to-[oklch(0.7_0.2_40)] shadow-[0_0_10px_-2px_var(--wrong)]"
-              : "from-correct to-[oklch(0.8_0.17_135)] shadow-[0_0_10px_-2px_var(--correct)]",
+            "hud-sheen relative h-full overflow-hidden rounded-full bg-linear-to-r transition-transform duration-500 ease-out",
+            danger ? "from-wrong to-[oklch(0.7_0.2_40)]" : "from-correct to-[oklch(0.8_0.17_135)]",
           )}
-          initial={false}
-          animate={{ width: `${fraction * 100}%` }}
-          transition={{ type: "spring", stiffness: 140, damping: 22 }}
+          style={{ transform: `translateX(${(fraction - 1) * 100}%)` }}
         >
           {/* Top highlight: what makes a flat bar read as a glossy tube. */}
           <span
             className="absolute inset-x-1.5 top-0.5 h-1 rounded-full bg-white/40"
             aria-hidden
           />
-        </motion.div>
+        </div>
         {/* Quarter marks, faint, so progress has landmarks. */}
         {[0.25, 0.5, 0.75].map((at) => (
           <span
@@ -248,24 +240,21 @@ function GoalBar({
         ))}
       </div>
 
-      <Points shown={shown} total={danger ? -limit : goal} pulse={pulse} />
+      <Points value={points} total={danger ? -limit : goal} pulse={pulse} />
 
-      <motion.span
-        animate={close ? { scale: [1, 1.15, 1], rotate: [0, -8, 8, 0] } : { scale: 1, rotate: 0 }}
-        transition={
-          close ? { duration: danger ? 0.8 : 1.2, repeat: Infinity, ease: "easeInOut" } : { duration: 0.3 }
-        }
+      <span
         className={cn(
+          close && "loop-wiggle",
           "flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-500",
           danger
-            ? "bg-linear-to-b from-wrong to-[oklch(0.5_0.2_15)] text-wrong-foreground shadow-[0_0_14px_-2px_var(--wrong)]"
+            ? "bg-wrong text-wrong-foreground"
             : close
               ? "bg-linear-to-b from-combo to-[oklch(0.7_0.19_50)] text-combo-foreground shadow-[0_0_14px_-2px_var(--combo)]"
               : "bg-muted text-muted-foreground",
         )}
       >
         {danger ? <TriangleAlert className="size-4" aria-hidden /> : <Trophy className="size-4" aria-hidden />}
-      </motion.span>
+      </span>
     </div>
   );
 }

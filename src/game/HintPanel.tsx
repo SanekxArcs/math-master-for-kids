@@ -4,6 +4,7 @@ import { Lightbulb, Play, RefreshCw, Square, X } from "lucide-react";
 import type { HintModel, Problem } from "@/engine";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n/useI18n";
+import { SpeakButton } from "@/components/SpeakButton";
 import { CountingHint } from "./CountingHint";
 import { ShareHint } from "./ShareHint";
 import { VisualHint, nextHintMode, type HintMode } from "./VisualHint";
@@ -63,11 +64,14 @@ export function HintPanel({ problem, onClose }: HintPanelProps) {
             </p>
           )}
         </div>
+        {op === "mul" && hint && (
+          <SpeakButton text={t("groupsOf", { groups: hint.groups, perGroup: hint.perGroup })} />
+        )}
         <button
           type="button"
           onClick={onClose}
           aria-label={t("hideHint")}
-          className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
         >
           <X className="size-5" aria-hidden />
         </button>

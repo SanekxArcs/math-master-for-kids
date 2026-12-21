@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { Mood } from "@/engine";
 import { AccessoryShape } from "./accessories";
-import { Halo, MudSplats, Rumble, Sparkles, Tear, Thermometer, Wear, Zzz, origin, type SpeciesArtProps } from "./parts";
+import { VetSign, MudSplats, Rumble, Sparkles, Tear, Thermometer, Wear, Zzz, origin, type SpeciesArtProps } from "./parts";
 
 const INK = "#482D2B";
 const SOCK = "#FFF1D9";
@@ -130,7 +130,7 @@ export function Horse({ mood, mud, worn }: SpeciesArtProps) {
       </g>
       <MudSplats spots={MUD} count={mud} />
       {mood === "asleep" && <Zzz x={167} y={24} />}
-      {mood === "gone" && <Halo x={151} y={9} />}
+      {mood === "gone" && <VetSign x={151} y={9} />}
       {mood === "hungry" && <Rumble x={91} y={161} color="#9D684C" />}
       {mood === "happy" && <Sparkles points={[[32, 63, 0], [184, 28, 1.4]]} color="#F5D78F" />}
     </g>

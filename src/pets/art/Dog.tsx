@@ -2,7 +2,7 @@ import type { Mood } from "@/engine";
 import {
   BLUSH,
   FrontEye,
-  Halo,
+  VetSign,
   Lid,
   MudSplats,
   Rumble,
@@ -179,7 +179,7 @@ export function Dog({ mood, mud, worn }: SpeciesArtProps) {
         </g>
 
         {mood === "asleep" && <Zzz x={140} y={34} />}
-        {mood === "gone" && <Halo x={100} y={20} />}
+        {mood === "gone" && <VetSign x={100} y={20} />}
         {mood === "sad" && <Tear x={84} y={72} />}
         {mood === "hungry" && <Rumble x={91} y={118} color={MOUTH} />}
         {mood === "happy" && <Sparkles points={SPARKLES} />}

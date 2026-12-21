@@ -11,9 +11,9 @@
  * pet owned needs that every day, so a second pet is a real decision — twice
  * the care for twice the fun — not a free upgrade. Needs are capped at 100, so
  * no amount of play on Sunday feeds anyone through Wednesday. Left completely
- * alone, a pet is hungry after a day and a half, sick after two, and gone
- * after three and a half to four: a weekend away hurts, a week away does not
- * survive without the grown-ups' vacation switch.
+ * alone, a pet is hungry after a day and a half, sick after two, and taken in
+ * by the vet after three and a half to four. Nothing ever dies: `alive: false`
+ * means "with the vet", and one level's coins bring the pet home.
  *
  * Above the care sits the wardrobe: hats, collars, glasses, capes and whole new
  * homes, bought one pet at a time and priced in days and weeks of saving, not
@@ -120,7 +120,8 @@ export const DAILY_STREAK_MAX = 7;
 export const POINTS_PER_COIN = 20;
 /** Extra coins for each level above the first: climbing is worth it on its own. */
 export const LEVEL_COINS = 5;
-export const REVIVE_PRICE = 100;
+/** Bringing a neglected pet home from the vet: about one level's coins. */
+export const REVIVE_PRICE = 20;
 /** What a revived pet comes back with — alive, but in need of looking after. */
 export const REVIVE_LEVEL = 50;
 /** Free cuddles, but not unlimited ones — otherwise happiness costs nothing. */
@@ -696,6 +697,24 @@ export function wakeUp(stable: Stable): Stable {
 
 export function isAsleep(stable: Stable): boolean {
   return stable.asleepSince !== null && stable.pets.length > 0;
+}
+
+/** Right answers in a day that earn the daily bonus, whether or not a level is won. */
+export const DAILY_PRACTICE = 10;
+
+/**
+ * The daily bonus for practising. Long levels take more than one sitting, so a
+ * streak that needed a win broke for children who had practised every day.
+ */
+export function payPractice(stable: Stable, now: number): Stable {
+  const daily = dailyStreakStatus(stable, now);
+  if (daily.claimed) return stable;
+  return {
+    ...stable,
+    coins: stable.coins + daily.bonus,
+    lastBonusDay: dayKey(now),
+    dailyStreak: daily.rewardDay,
+  };
 }
 
 /** The local calendar day, so "first win of the day" means the child's day. */

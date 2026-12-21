@@ -269,3 +269,73 @@ describe("resuming a session", () => {
     expect(fresh().score.rawPoints).toBe(0);
   });
 });
+
+describe("missed facts", () => {
+  const next = (state: GameState, now: number) =>
+    gameReducer(state, { type: "next", now, getStats: () => new Map() });
+  const key = (state: GameState) => {
+    const { op, factA, factB } = state.question.problem;
+    return `${op}:${factA}:${factB}`;
+  };
+
+  it("come back after four other questions, and once more after a right answer", () => {
+    let state = fresh();
+    const missed = key(state);
+    state = gameReducer(state, { type: "answer", value: -1, now: T0 + 1000 });
+    for (let i = 0; i < 4; i++) {
+      state = next(state, T0 + 2000);
+      expect(state.retryRound).toBe(0);
+    }
+    state = next(state, T0 + 3000);
+    expect(key(state)).toBe(missed);
+    expect(state.retryRound).toBe(1);
+
+    state = gameReducer(state, { type: "answer", value: state.question.problem.answer, now: T0 + 4000 });
+    for (let i = 0; i < 10; i++) state = next(state, T0 + 5000);
+    expect(state.retryRound).toBe(0);
+    state = next(state, T0 + 6000);
+    expect(key(state)).toBe(missed);
+    expect(state.retryRound).toBe(2);
+  });
+
+  it("are not forced on a child whose parent turned smart practice off", () => {
+    let state = createInitialState({ ...DEFAULT_SETTINGS, adaptive: false }, T0);
+    state = gameReducer(state, { type: "answer", value: -1, now: T0 + 1000 });
+    for (let i = 0; i < 8; i++) {
+      state = next(state, T0 + 2000);
+      expect(state.retryRound).toBe(0);
+    }
+  });
+});
+
+describe("a finished board", () => {
+  it("is left alone by new settings, so a win cannot be paid twice", () => {
+    const won = { ...fresh(), phase: "finished" as const, won: true };
+    const state = gameReducer(won, {
+      type: "applySettings",
+      settings: { ...DEFAULT_SETTINGS, difficulty: "hard" },
+      now: T0,
+      getStats: () => new Map(),
+    });
+    expect(state.phase).toBe("finished");
+    expect(state.question).toBe(won.question);
+    expect(state.settings.difficulty).toBe("hard");
+  });
+
+  it("goes on from \"finish for today\" with the same points and question", () => {
+    const before = fresh();
+    const stopped = gameReducer({ ...before, score: { ...before.score, rawPoints: 70 } }, { type: "stop" });
+    const state = gameReducer(stopped, { type: "continue", now: T0 + 9000, getStats: () => new Map() });
+    expect(state.phase).toBe("asking");
+    expect(state.stopped).toBe(false);
+    expect(state.score.rawPoints).toBe(70);
+    expect(state.question).toBe(before.question);
+  });
+});
+
+it("charges nothing when the time runs out", () => {
+  const state = gameReducer(fresh(), { type: "timeout", now: T0 + 60_000 });
+  expect(state.outcome?.timedOut).toBe(true);
+  expect(state.score.rawPoints).toBe(0);
+  expect(state.score.badStreak).toBe(0);
+});

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { motion } from "@/lib/motion";
 import { Heart, Lightbulb, Sparkles } from "lucide-react";
 import { useI18n } from "@/i18n/useI18n";
 import type { Outcome } from "./useGame";
@@ -31,19 +30,19 @@ export function PetEncouragement({ outcome, helped, hidden }: {
   useEffect(() => {
     if (hidden) { setSpeech(null); return; }
     if (!speech) return;
-    const id = window.setTimeout(() => setSpeech(null), 6500);
+    const id = window.setTimeout(() => setSpeech(null), 4500);
     return () => window.clearTimeout(id);
   }, [speech, hidden]);
 
   const Icon = speech?.kind === "help" ? Lightbulb : speech?.kind === "bad" ? Heart : Sparkles;
-  return <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-4 w-[min(18rem,calc(100vw_-_3rem))] -translate-x-1/2"
+  // Laid over the daily streak row, the one place on the board with nothing to
+  // tap or read mid-sum. It used to float over the bottom answers.
+  return <div className="pointer-events-none absolute inset-x-0 top-0 z-20"
     role="status" aria-live="polite" aria-atomic="true" aria-label={t("petEncouragement")}>
-      {speech && !hidden && <motion.div key={speech.id}
-        initial={{ opacity: 0, y: 6, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.16 }}
-        className="relative flex items-start gap-2 rounded-2xl border border-primary/25 bg-card px-3 py-2.5 text-left shadow-lg">
-        <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+      {speech && !hidden && <div key={speech.id}
+        className="pop-in flex min-h-9 items-center gap-2 rounded-xl border border-primary/25 bg-card px-3 py-1.5 text-left shadow-md">
+        <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
         <p className="font-display text-sm font-bold leading-snug text-foreground">{PET_MESSAGES[lang][speech.kind][speech.index]}</p>
-        <span className="absolute -bottom-[7px] left-1/2 size-3 -translate-x-1/2 rotate-45 border-b border-r border-primary/25 bg-card" aria-hidden="true" />
-      </motion.div>}
+      </div>}
   </div>;
 }

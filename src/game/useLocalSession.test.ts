@@ -46,11 +46,19 @@ describe("the stored session", () => {
     expect(readSession(T0 + 30_000)).toEqual(snapshot);
   });
 
-  it("forgets a session from hours ago", () => {
-    // Sitting down to play again is a new game, not yesterday's half-finished
-    // one — and a restored score the child does not remember earning is worse
-    // than no score at all.
+  it("keeps yesterday's points, but not its streak or its question", () => {
+    // A big goal takes several days. Starting from zero each morning made the
+    // level impossible for a child who plays ten minutes at a time.
     writeSession(snapshot);
+    const later = readSession(T0 + 7 * 60 * 60 * 1000);
+    expect(later?.stale).toBe(true);
+    expect(later?.score.rawPoints).toBe(snapshot.score.rawPoints);
+    expect(later?.score.goodStreak).toBe(0);
+    expect(later?.question).toBeNull();
+  });
+
+  it("forgets a lost game after a few hours", () => {
+    writeSession({ ...snapshot, lost: true });
     expect(readSession(T0 + 7 * 60 * 60 * 1000)).toBeNull();
   });
 

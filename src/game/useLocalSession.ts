@@ -9,10 +9,10 @@ const KEY = "math_master_session";
 /**
  * How long a session is worth coming back to.
  *
- * This exists for the refresh, the accidental back-swipe and the browser that
- * reloads itself while the tablet is asleep — not for "carry on with
- * yesterday's points". A gap longer than this clears an unfinished round.
- * A won board is retained until the child moves to the next level.
+ * After a gap this long the question and the streaks belong to another
+ * sitting and are dropped. The points of an unfinished level stay: a big goal
+ * takes a child several days, and starting over each morning made it
+ * unreachable. A won board is kept until the child moves to the next level.
  */
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
@@ -111,12 +111,16 @@ export function readSession(now: number = Date.now()): SessionSnapshot | null {
     const savedAt = num(source.savedAt);
     // A won level is earned progress, even if the next-level button has not
     // been pressed yet. It must survive tomorrow and a transfer to a tablet.
-    if (savedAt <= 0 || (source.won !== true && now - savedAt > MAX_AGE_MS)) return null;
+    if (savedAt <= 0) return null;
+    const stale = source.won !== true && now - savedAt > MAX_AGE_MS;
+    if (stale && source.lost === true) return null;
 
-    const question = toQuestion(source.question);
+    const question = stale ? null : toQuestion(source.question);
+    const score = toScore(source.score);
 
     return {
-      score: toScore(source.score),
+      ...(stale ? { stale } : {}),
+      score: stale ? { ...score, goodStreak: 0, badStreak: 0 } : score,
       won: source.won === true,
       stopped: source.stopped === true,
       lost: source.lost === true,

@@ -1,3 +1,5 @@
+import { createContext, useContext, useId, useRef } from "react";
+import { useDialogFocus } from "@/components/useDialogFocus";
 import { motion } from "@/lib/motion";
 import { Check, Flame, Star, Target } from "lucide-react";
 import type { ScoreState } from "@/engine";
@@ -29,28 +31,40 @@ export type DialogTone = "primary" | "win" | "night" | "lost";
 const HERO_TONE: Record<DialogTone, string> = {
   primary: "from-primary to-primary/75 text-primary-foreground shadow-[0_10px_30px_-8px_var(--primary)]",
   win: "from-combo to-[oklch(0.7_0.19_50)] text-combo-foreground shadow-[0_10px_30px_-8px_var(--combo)]",
-  lost: "from-wrong to-[oklch(0.5_0.2_15)] text-wrong-foreground shadow-[0_10px_30px_-8px_var(--wrong)]",
+  lost: "from-wrong to-wrong text-wrong-foreground shadow-[0_10px_30px_-8px_var(--wrong)]",
   night:
     "from-[oklch(0.42_0.14_280)] to-[oklch(0.28_0.1_275)] text-[oklch(0.95_0.05_90)] shadow-[0_10px_30px_-8px_oklch(0.35_0.14_280)]",
 };
 
+/** Ties the dialog's accessible name to whatever title is inside it. */
+const TitleId = createContext<string | undefined>(undefined);
+
 export function GameDialog({
   hero,
   tone = "primary",
+  onClose,
   children,
 }: {
   /** What sits in the badge: an icon, or the pet itself. */
   hero: React.ReactNode;
   tone?: DialogTone;
+  /** Escape does this. Left out where there is a real choice to make. */
+  onClose?: () => void;
   children: React.ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialogFocus(box, onClose);
   return (
     <motion.div
+      ref={box}
+      tabIndex={-1}
+      aria-labelledby={titleId}
       initial={{ scale: 0.85, y: 30, opacity: 0 }}
       animate={{ scale: 1, y: 0, opacity: 1 }}
       exit={{ scale: 0.9, y: 20, opacity: 0 }}
       transition={{ type: "spring", stiffness: 280, damping: 22 }}
-      className="relative my-auto w-full max-w-sm rounded-xl border border-border/70 bg-card/95 px-6 pb-6 pt-16 text-center shadow-2xl backdrop-blur-md"
+      className="relative my-auto w-full max-w-sm rounded-xl border border-border/70 bg-card/95 px-6 pb-6 pt-16 text-center shadow-2xl outline-none backdrop-blur-md"
       role="dialog"
       aria-modal="true"
     >
@@ -69,14 +83,14 @@ export function GameDialog({
       >
         {hero}
       </motion.div>
-      {children}
+      <TitleId.Provider value={titleId}>{children}</TitleId.Provider>
     </motion.div>
   );
 }
 
 export function DialogTitle({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <h2 className={cn("font-display text-3xl font-black leading-tight", className)}>{children}</h2>
+    <h2 id={useContext(TitleId)} className={cn("font-display text-3xl font-black leading-tight", className)}>{children}</h2>
   );
 }
 
@@ -142,7 +156,7 @@ function StatTile({
       style={{ background: `color-mix(in oklch, ${hue} 12%, var(--card))` }}
     >
       <span
-        className="flex size-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm dark:text-black/80"
         style={{ background: hue }}
       >
         <Icon className="size-4" strokeWidth={3} aria-hidden />
@@ -151,7 +165,7 @@ function StatTile({
         <span className="block font-display text-xl font-black leading-none tabular-nums">
           {value === null ? "—" : `${shown}${suffix}`}
         </span>
-        <span className="block truncate text-xs font-bold text-muted-foreground">{label}</span>
+        <span className="block hyphens-auto text-xs font-bold leading-tight text-muted-foreground">{label}</span>
       </span>
     </motion.div>
   );

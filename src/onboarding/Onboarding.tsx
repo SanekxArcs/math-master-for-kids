@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "@/lib/motion";
 import { ArrowLeft, ArrowRight, Eye, KeyRound, Play, Scissors, Settings2, X } from "lucide-react";
-import type { GameSettings } from "@/engine";
+import { halfHalfRemoves, type GameSettings } from "@/engine";
+import { SpeakButton } from "@/components/SpeakButton";
+import { useDialogFocus } from "@/components/useDialogFocus";
 import { profileKey } from "@/sync/profileScope";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/i18n/translations";
@@ -80,7 +82,7 @@ export function buildSteps(settings: GameSettings): Step[] {
   if (settings.timerEnabled) {
     steps.push({ id: "timer", title: "onbTimerTitle", body: "onbTimerBody", scene: <TimerScene /> });
   }
-  const halfHalf = settings.halfHalfEnabled && settings.difficulty !== "expert";
+  const halfHalf = settings.halfHalfEnabled && halfHalfRemoves(settings.difficulty) > 0;
   if (halfHalf || settings.visualHintEnabled) {
     steps.push({
       id: "helpers",
@@ -115,14 +117,32 @@ export function buildSteps(settings: GameSettings): Step[] {
   return steps;
 }
 
+/** Enough to start. The rest is explained when it first matters, or from the menu. */
+const FIRST_RUN = ["welcome", "answer", "pets"];
+
 /**
  * How to play, one idea per slide, each with a moving picture of the real
  * thing. Swipe, the arrows, or the keyboard move through it; it can be
- * skipped at any point and replayed from the "?" in the dock.
+ * skipped at any point and replayed from the menu.
+ *
+ * `brief` is the first run: three slides, because a child who came to play will
+ * not sit through eleven.
  */
-export function Onboarding({ settings, onDone }: { settings: GameSettings; onDone: () => void }) {
+export function Onboarding({
+  settings,
+  brief = false,
+  onDone,
+}: {
+  settings: GameSettings;
+  brief?: boolean;
+  onDone: () => void;
+}) {
   const { t } = useI18n();
-  const steps = buildSteps(settings);
+  // Held from the start: the tour marks itself as seen before it has closed.
+  const [short] = useState(brief);
+  const steps = buildSteps(settings).filter((step) => !short || FIRST_RUN.includes(step.id));
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(box, onDone);
   const [[page, direction], setPage] = useState<[number, number]>([0, 0]);
   // Settings can arrive from the server while the tour is open and drop
   // slides (no timer, no goal): stay on the last one rather than past the end.
@@ -144,11 +164,10 @@ export function Onboarding({ settings, onDone }: { settings: GameSettings; onDon
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "ArrowRight") go(1);
       else if (event.key === "ArrowLeft") go(-1);
-      else if (event.key === "Escape") onDone();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, onDone]);
+  }, [go]);
 
   return createPortal(
     <motion.div
@@ -158,6 +177,8 @@ export function Onboarding({ settings, onDone }: { settings: GameSettings; onDon
       className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-scrim p-4 backdrop-blur-sm"
     >
       <motion.div
+        ref={box}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={t("howToPlay")}
@@ -165,12 +186,12 @@ export function Onboarding({ settings, onDone }: { settings: GameSettings; onDon
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.95, y: 20, opacity: 0 }}
         transition={{ type: "spring", stiffness: 280, damping: 24 }}
-        className="relative my-auto w-full max-w-md overflow-hidden rounded-xl border border-border/70 bg-card/95 shadow-2xl backdrop-blur-md"
+        className="relative my-auto w-full max-w-md overflow-hidden rounded-xl border border-border/70 bg-card/95 shadow-2xl outline-none backdrop-blur-md"
       >
         <button
           type="button"
           onClick={onDone}
-          className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full bg-card/80 px-3 py-1.5 text-xs font-bold text-muted-foreground backdrop-blur transition-colors hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
+          className="absolute right-3 top-3 z-10 flex items-center gap-1 min-h-11 rounded-full bg-card/80 px-4 text-sm font-bold text-muted-foreground backdrop-blur transition-colors hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
         >
           {t("onbSkip")}
           <X className="size-3.5" aria-hidden />
@@ -202,8 +223,14 @@ export function Onboarding({ settings, onDone }: { settings: GameSettings; onDon
               {step.scene}
             </div>
             <div className="px-6 pb-2 pt-4 text-center">
-              <h2 className="font-display text-2xl font-black leading-tight">{t(step.title)}</h2>
-              <p className="mt-2 text-sm text-muted-foreground">{t(step.body)}</p>
+              <div className="flex items-center justify-center gap-2">
+                <h2 className="font-display text-2xl font-black leading-tight">{t(step.title)}</h2>
+                <SpeakButton
+                  key={step.id}
+                  text={[step.title, step.body, ...(step.points ?? []).map((point) => point.text)].map((key) => t(key)).join(" ")}
+                />
+              </div>
+              <p className="mt-2 text-base leading-snug text-muted-foreground">{t(step.body)}</p>
               {step.points && (
                 <ul className="mt-3 space-y-2 text-left">
                   {step.points.map(({ icon: Icon, text }) => (
@@ -222,7 +249,7 @@ export function Onboarding({ settings, onDone }: { settings: GameSettings; onDon
 
         <div className="space-y-4 px-6 pb-6 pt-3">
           {/* Progress: which slide this is, and how many are left. */}
-          <div className="flex justify-center gap-1.5" role="group" aria-label={t("onbStepOf", { step: index + 1, total: steps.length })}>
+          <div className="flex justify-center" role="group" aria-label={t("onbStepOf", { step: index + 1, total: steps.length })}>
             {steps.map((each, i) => (
               <button
                 key={each.id}
@@ -230,11 +257,16 @@ export function Onboarding({ settings, onDone }: { settings: GameSettings; onDon
                 onClick={() => setPage([i, i - index])}
                 aria-label={t("onbStepOf", { step: i + 1, total: steps.length })}
                 aria-current={i === index ? "step" : undefined}
-                className={cn(
-                  "h-2 rounded-full transition-all duration-300",
-                  i === index ? "w-6 bg-primary" : i < index ? "w-2 bg-primary/40" : "w-2 bg-muted",
-                )}
-              />
+                // The dot is small, the finger is not: the padding is the target.
+                className="flex h-9 min-w-0 flex-1 items-center justify-center rounded-full"
+              >
+                <span
+                  className={cn(
+                    "h-2.5 rounded-full",
+                    i === index ? "w-6 bg-primary" : i < index ? "w-2.5 bg-primary/40" : "w-2.5 bg-foreground/20",
+                  )}
+                />
+              </button>
             ))}
           </div>
 

@@ -1,7 +1,7 @@
 import { defaultRng, type Rng } from "./rng.ts";
 import { answerMode, buildProblem, generateProblem } from "./problem.ts";
 import { buildOptions } from "./distractors.ts";
-import { pickFact, type FactStat } from "./mastery.ts";
+import { pickFact, type FactChoice, type FactStat } from "./mastery.ts";
 import type { GameSettings, Question } from "./types.ts";
 
 export * from "./types.ts";
@@ -20,6 +20,8 @@ export interface NextQuestionOptions {
   now?: number | undefined;
   /** Fact id of the previous question, so it is not asked twice running. */
   avoid?: string | undefined;
+  /** Ask exactly this fact: one the child missed a few questions ago. */
+  fact?: FactChoice | undefined;
 }
 
 /**
@@ -34,8 +36,9 @@ export function nextQuestion(
   rng: Rng = defaultRng,
   options: NextQuestionOptions = {},
 ): Question {
-  const problem =
-    settings.adaptive && options.stats
+  const problem = options.fact
+    ? buildProblem(options.fact)
+    : settings.adaptive && options.stats
       ? buildProblem(
           pickFact(settings, options.stats, rng, options.now ?? Date.now(), {
             avoid: options.avoid,

@@ -147,6 +147,24 @@ describe("PetsScreen", () => {
     expect(screen.queryByRole("button", { name: /Use Hay/ })).toBeNull();
   });
 
+  it("feeds a hungry pet with one tap, buying the food on the way", async () => {
+    const user = userEvent.setup();
+    seed([{ ...newPet("horse", "Bella", Date.now()), food: 30 }], 10);
+    renderPets();
+
+    // 70 missing: oats (+45 for 5 coins) is the most helpful thing that fits.
+    await user.click(screen.getByRole("button", { name: "Feed: Bella, 5 coins" }));
+    expect(saved().coins).toBe(5);
+    expect(saved().pets[0]!.food).toBeCloseTo(75, 0);
+    expect(saved().inventory?.oats ?? 0).toBe(0);
+  });
+
+  it("keeps the way back to the sums off the adopt button when there is no pet yet", () => {
+    renderPets();
+    expect(screen.getByRole("link", { name: "Later. Back to the sums" })).toHaveAttribute("href", "/play");
+    expect(screen.queryByRole("link", { name: "Back to the game" })).toBeNull();
+  });
+
   it("buys into supplies, then feeds without charging again", async () => {
     const user = userEvent.setup();
     seed([{ ...newPet("horse", "Bella", Date.now()), food: 30 }], 10);
@@ -332,7 +350,7 @@ describe("PetsScreen", () => {
     expect(within(screen.getByRole("region", { name: "Care options" })).getByRole("button", { name: /^Ramyeon,/ })).toBeInTheDocument();
   });
 
-  it("offers a way back once a pet is gone, for enough coins", async () => {
+  it("brings a pet home from the vet, for enough coins", async () => {
     const user = userEvent.setup();
     const gone = { ...newPet("horse", "Bella", Date.now()), alive: false, diedAt: Date.now(), health: 0 };
     seed([gone], REVIVE_PRICE);
@@ -341,7 +359,7 @@ describe("PetsScreen", () => {
     expect(document.querySelector(".pet-care-animal")).toHaveClass("mood-gone");
     expect(screen.queryByRole("button", { name: /Hay/ })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: /Bring Bella back/ }));
+    await user.click(screen.getByRole("button", { name: /Bring Bella home/ }));
 
     await waitFor(() => expect(saved().pets[0]!.alive).toBe(true));
     expect(saved().coins).toBe(0);

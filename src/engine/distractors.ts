@@ -87,12 +87,23 @@ export function buildDistractors(
    */
   const span = Math.max(4, Math.round(Math.abs(answer) * 0.6));
 
+  /**
+   * How many decoys sit below the answer, drawn first. Left to chance they fell
+   * on both sides nearly every time, so "pick the middle number" won about half
+   * the questions without doing the sum.
+   */
+  const below = Math.min(answer, randInt(rng, 0, count));
+  const room = { below, above: count - below };
+
   const offer = (value: number, enforceSpan = true): boolean => {
     if (!Number.isInteger(value)) return false;
     if (value < 0) return false;
     if (value === answer) return false;
     if (enforceSpan && Math.abs(value - answer) > span) return false;
     if (chosen.has(value)) return false;
+    const side = value < answer ? "below" : "above";
+    if (room[side] === 0) return false;
+    room[side]--;
     chosen.add(value);
     return true;
   };
@@ -110,7 +121,8 @@ export function buildDistractors(
   // for tiny answers, where the span holds fewer distinct non-negative values
   // than we need — answer 0 with six tiles, for instance.
   for (let step = 1; chosen.size < count; step++) {
-    if (!offer(answer + step, false)) offer(answer - step, false);
+    offer(answer + step, false);
+    offer(answer - step, false);
   }
 
   return [...chosen].slice(0, count);

@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { MotionSetting } from "@/components/MotionSetting";
-import { BackupButton } from "@/sync/BackupButton";
 import { AnimatePresence, motion, useAnimate, useReducedMotion, type MotionStyle } from "@/lib/motion";
 import { Apple, ChevronDown, Droplets, Hand, Heart, Moon, PawPrint, Pause, Play, Plus, Shirt, Star, Stethoscope, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -51,6 +49,7 @@ import { readStable, updateStable, useLiveStable, useStable } from "@/game/useSt
 import { BottomBar } from "@/game/BottomBar";
 import {
   Backdrop,
+  DialogTitle,
   GameDialog,
   SessionStats,
   ghostActionClass,
@@ -152,7 +151,7 @@ export function PetsScreen() {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-4 px-4 pb-28 pt-4">
       <div className="fixed inset-0 -z-10">
-        <WelcomeBackdrop />
+        <WelcomeBackdrop still />
       </div>
 
       {/* The twin of the game's HUD: the same frosted panel along the top. */}
@@ -183,7 +182,7 @@ export function PetsScreen() {
           />
         </>
       ) : (
-        <Adoption />
+        <Adoption skip={session ? t("keepPlaying") : t("playOnFirst")} />
       )}
 
       {session && <PausedGame score={session.score} />}
@@ -195,7 +194,9 @@ export function PetsScreen() {
         )}
       </AnimatePresence>
 
-      <BottomBar>
+      {/* Without a pet the dock lay right over the "Adopt" button. The way back
+          to the sums is a link inside the card instead. */}
+      {pet && <BottomBar>
         {/* The same raised centre button as in the game, now saying "play":
             the way back is the button that brought the child here. */}
         <Link
@@ -205,8 +206,7 @@ export function PetsScreen() {
         >
           <Play className="ml-1 size-8" fill="currentColor" strokeWidth={0} aria-hidden />
         </Link>
-        <div className="col-start-3 flex items-center gap-0.5 justify-self-end"><BackupButton /><MotionSetting compact /></div>
-      </BottomBar>
+      </BottomBar>}
     </main>
   );
 }
@@ -249,7 +249,7 @@ function PausedGame({ score }: { score: Parameters<typeof SessionStats>[0]["scor
 }
 
 /** The first pet: always the horse, always free. */
-function Adoption() {
+function Adoption({ skip }: { skip: string }) {
   const { t } = useI18n();
   const [name, setName] = useState("");
 
@@ -289,6 +289,7 @@ function Adoption() {
           <Heart className="size-5" fill="currentColor" aria-hidden />
           {t("adoptHorse")}
         </button>
+        <Link to="/play" className={ghostActionClass}>{skip}</Link>
       </div>
     </motion.form>
   );
@@ -350,7 +351,7 @@ function PetTabs({ stable, active, onAdd }: { stable: Stable; active: Pet; onAdd
             )}
           >
             <span className="flex size-9 items-center justify-center rounded-full bg-card shadow-inner">
-              <PetArt species={pet.species} worn={pet.worn} className={cn("size-8", !pet.alive && "grayscale")} />
+              <PetArt species={pet.species} worn={pet.worn} className="size-8" />
             </span>
             <span className="max-w-24 truncate">{pet.name}</span>
             {favoritePet(stable)?.id === pet.id && <Star className="size-3.5 shrink-0" fill="currentColor" aria-hidden="true" />}
@@ -394,6 +395,7 @@ function AdoptDialog({ stable, onClose }: { stable: Stable; onClose: () => void 
   return (
     <Backdrop>
       <GameDialog
+        onClose={onClose}
         hero={
           picked ? (
             <motion.span key={picked} initial={{ scale: 0.4 }} animate={{ scale: 1 }} className="flex">
@@ -404,7 +406,7 @@ function AdoptDialog({ stable, onClose }: { stable: Stable; onClose: () => void 
           )
         }
       >
-        <h2 className="font-display text-2xl font-black">{t("adoptTitle")}</h2>
+        <DialogTitle className="text-2xl">{t("adoptTitle")}</DialogTitle>
         <p className="mt-1 text-sm text-muted-foreground">{t("adoptBlurb")}</p>
 
         <div className="mt-5 grid grid-cols-2 gap-x-2.5 gap-y-3.5">
@@ -479,6 +481,24 @@ const TRICKS = [
   { rotate: [0, -12, 12, -8, 8, 0] },
   { y: [0, -18, 0], rotate: [0, 360] },
 ];
+
+/**
+ * What the one-tap button gives: something already on the shelf if there is
+ * any, else the most helpful thing the child can afford. Null when the pet has
+ * no need of it, or there are no coins for it.
+ */
+function quickItem(stable: Stable, pet: Pet, kind: "food" | "care"): ShopItem | null {
+  const need = kind === "food" ? "food" : "clean";
+  if (pet[need] > 90) return null;
+  const items = itemsFor(pet.species)
+    .filter((item) => item.kind === kind && (item.effect[need] ?? 0) > 0)
+    .sort((a, b) => (b.effect[need] ?? 0) - (a.effect[need] ?? 0));
+  const missing = 100 - pet[need];
+  const fits = (item: ShopItem) => (item.effect[need] ?? 0) <= missing + 15;
+  const owned = items.filter((item) => (stable.inventory?.[item.id] ?? 0) > 0);
+  const payable = items.filter((item) => item.price <= stable.coins);
+  return owned.find(fits) ?? owned.at(-1) ?? payable.find(fits) ?? payable.at(-1) ?? null;
+}
 
 function Stall({
   stable,
@@ -562,6 +582,14 @@ function Stall({
     playSound(KIND_SOUND[item.kind], sound);
     float({ text: item.emoji });
     float({ text: t("newThingJoy", { name: pet.name }), speech: true });
+  };
+
+  /** Uses one from the shelf, or buys exactly one and uses that. */
+  const quickCare = (item: ShopItem) => {
+    if ((readStable().inventory?.[item.id] ?? 0) < 1) {
+      updateStable((current) => buySupplies(current, item.id, 1));
+    }
+    use(item);
   };
 
   const pat = () => {
@@ -746,6 +774,23 @@ function Stall({
         </div>
 
         {pet.alive && <div className="pet-care-controls min-w-0 border-t border-border/60 p-2">
+          {/* The two things a pet needs every day, one tap each. The shop below
+              is for choosing; a hungry pet should not need a shopping trip. */}
+          <div className="mb-2 grid grid-cols-2 gap-2">
+            {([["food", "careFeed"], ["care", "careWash"]] as const).map(([kind, label]) => {
+              const item = quickItem(stable, pet, kind);
+              const owned = item ? (stable.inventory?.[item.id] ?? 0) > 0 : false;
+              const ready = item !== null && !asleep && !pet.vacation && game === null;
+              const name = t(label);
+              return <button key={kind} type="button" disabled={!ready} onClick={() => item && quickCare(item)}
+                aria-label={`${name}: ${pet.name}${item && !owned ? `, ${item.price} ${t("coins", { coins: item.price })}` : ""}`}
+                className="flex min-h-14 items-center justify-center gap-1.5 rounded-xl border-b-4 border-black/15 bg-linear-to-b from-primary to-primary/80 px-2 font-display font-black leading-tight text-primary-foreground transition-[translate] active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:border-transparent disabled:bg-none disabled:bg-muted disabled:text-muted-foreground">
+                <span className="text-2xl" aria-hidden>{item?.emoji ?? (kind === "food" ? "🍎" : "🫧")}</span>
+                <span>{name}</span>
+                {item && !owned && <span className="whitespace-nowrap text-sm tabular-nums">{item.price} 🪙</span>}
+              </button>;
+            })}
+          </div>
           <button type="button" aria-expanded={care !== null} aria-controls={`pet-shop-${pet.id}`}
             onClick={() => setCare(current => current === null ? "food" : null)}
             className="flex w-full items-center gap-2 rounded-xl bg-secondary px-3 py-2.5 text-left font-display font-black focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring">
@@ -808,8 +853,8 @@ function Stall({
       <AnimatePresence>
         {grownUpOpen && (
           <Backdrop>
-            <GameDialog hero={<span className="text-5xl leading-none">🏖️</span>}>
-              <h2 className="font-display text-2xl font-black">{t("vacationTitle")}</h2>
+            <GameDialog onClose={() => setGrownUpOpen(false)} hero={<span className="text-5xl leading-none">🏖️</span>}>
+              <DialogTitle className="text-2xl">{t("vacationTitle")}</DialogTitle>
               <p className="mt-2 text-sm text-muted-foreground">{t("vacationBlurb")}</p>
               <button
                 type="button"
@@ -846,9 +891,9 @@ function RenameDialog({ pet, onClose }: { pet: Pet; onClose: () => void }) {
 
   return (
     <Backdrop>
-      <GameDialog hero={<PetArt species={pet.species} worn={pet.worn} className="size-16" />}>
+      <GameDialog onClose={onClose} hero={<PetArt species={pet.species} worn={pet.worn} className="size-16" />}>
         <form onSubmit={submit}>
-          <h2 className="font-display text-2xl font-black">{t("renameTitle")}</h2>
+          <DialogTitle className="text-2xl">{t("renameTitle")}</DialogTitle>
           <div className="mt-4">
             <NameField value={name} onChange={setName} placeholder={pet.name} autoFocus />
           </div>
@@ -879,12 +924,10 @@ function NightSky() {
     <span className="pointer-events-none absolute inset-0" aria-hidden>
       <span className="absolute right-6 top-5 size-10 rounded-full bg-[oklch(0.95_0.06_95)] shadow-[0_0_30px_8px_oklch(0.95_0.08_95/0.5),inset_-6px_-4px_0_oklch(0.85_0.08_85)]" />
       {stars.map(([left, top, delay]) => (
-        <motion.span
+        <span
           key={`${left}-${top}`}
-          className="absolute size-1.5 rounded-full bg-white"
-          style={{ left: `${left}%`, top: `${top}%` }}
-          animate={{ opacity: [0.2, 1, 0.2], scale: [0.8, 1.3, 0.8] }}
-          transition={{ duration: 2.4, repeat: Infinity, delay }}
+          className="loop-breathe absolute size-1.5 rounded-full bg-white"
+          style={{ left: `${left}%`, top: `${top}%`, animationDelay: `${delay}s` }}
         />
       ))}
     </span>
@@ -902,12 +945,12 @@ function StatBar({ emoji, label, value }: { emoji: string; label: string; value:
         role="progressbar" aria-label={label} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={100} aria-orientation="vertical">
         <div className={cn("absolute inset-x-0 bottom-0 rounded-full transition-[height,background-color] duration-300", tone)} style={{ height: `${Math.max(4, Math.min(100, value))}%` }} />
       </div>
-      <span className={cn("text-[8px] font-black leading-none tabular-nums", value < 25 ? "text-wrong" : "text-foreground/75")} aria-hidden>{shown}</span>
+      <span className={cn("text-[10px] font-black leading-none tabular-nums", value < 25 ? "text-wrong" : "text-foreground/75")} aria-hidden>{shown}</span>
     </div>
   );
 }
 
-/** A pet that is gone, and the savings bar that brings them back. */
+/** A pet staying with the vet, and the savings bar that brings it home. */
 function Revive({ pet, coins }: { pet: Pet; coins: number }) {
   const { t } = useI18n();
   const ready = coins >= REVIVE_PRICE;
@@ -918,13 +961,11 @@ function Revive({ pet, coins }: { pet: Pet; coins: number }) {
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col items-center gap-4 rounded-xl border border-border/70 bg-card/90 p-5 text-center shadow-[0_12px_32px_-18px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md"
     >
-      <motion.span
-        animate={{ scale: [1, 1.12, 1] }}
-        transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-        className="flex size-14 items-center justify-center rounded-full bg-linear-to-b from-wrong to-[oklch(0.5_0.2_15)] text-white shadow-[0_8px_20px_-8px_var(--wrong)]"
+      <span
+        className="flex size-14 items-center justify-center rounded-full bg-linear-to-b from-wrong to-wrong text-wrong-foreground shadow-[0_8px_20px_-8px_var(--wrong)]"
       >
         <Heart className="size-7" fill="currentColor" aria-hidden />
-      </motion.span>
+      </span>
       <p className="font-bold">{t("reviveBlurb", { price: REVIVE_PRICE, name: pet.name })}</p>
       <div className="relative h-4 w-full overflow-hidden rounded-full bg-muted shadow-[inset_0_1px_3px_oklch(0_0_0/0.14)]">
         <motion.div

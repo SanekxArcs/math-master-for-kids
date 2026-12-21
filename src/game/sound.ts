@@ -3,8 +3,8 @@
  *
  * The old version built an AudioContext at module load. Browsers create one in
  * the `suspended` state until a user gesture, and nothing ever resumed it, so a
- * freshly loaded page was silent. Constructing on first play — which is always
- * inside a tap handler — and resuming defensively fixes both halves.
+ * freshly loaded page was silent. Constructing on first play — which always
+ * follows a tap — and resuming defensively fixes both halves.
  */
 let ctx: AudioContext | null = null;
 
@@ -29,6 +29,13 @@ type Tone = {
 };
 
 function play(tones: Tone[]) {
+  // Starting the audio engine takes an old tablet a tenth of a second or more.
+  // Let the tapped answer change colour first; the sound follows a frame later.
+  if (ctx) schedule(tones);
+  else setTimeout(() => requestAnimationFrame(() => setTimeout(() => schedule(tones))));
+}
+
+function schedule(tones: Tone[]) {
   const audio = context();
   if (!audio) return;
 

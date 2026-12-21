@@ -14,11 +14,11 @@ describe("PetArt", () => {
 
   it.each(SPECIES_ORDER)("shows the %s's mood on the drawing itself", (species) => {
     const gone = render(<PetArt species={species} mood="gone" />).container;
-    expect(gone.querySelector(".pet-halo")).not.toBeNull();
+    expect(gone.querySelector(".pet-vet")).not.toBeNull();
 
     const sad = render(<PetArt species={species} mood="sad" />).container;
     expect(sad.querySelector(".pet-tear")).not.toBeNull();
-    expect(sad.querySelector(".pet-halo")).toBeNull();
+    expect(sad.querySelector(".pet-vet")).toBeNull();
   });
 
   it("keeps the small avatars still unless asked to move", () => {

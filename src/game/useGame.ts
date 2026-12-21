@@ -12,6 +12,7 @@ import {
   nextQuestion,
   questionFitsSettings,
   randInt,
+  type FactChoice,
   type FactStat,
   type GameSettings,
   type Question,
@@ -23,9 +24,21 @@ export type StatsSource = () => ReadonlyMap<string, FactStat>;
 
 const NO_STATS: StatsSource = () => new Map();
 
-/** How long the right answer stays on screen before the next question. */
+/** How long a right answer stays on screen before the next question. */
 export const REVEAL_MS = 1100;
-export const TIMEOUT_REVEAL_MS = 1700;
+
+/**
+ * After a miss the board waits for the child instead. Taps this soon after the
+ * wrong one are the same excited finger, not "I have seen the answer".
+ */
+export const MISS_SETTLE_MS = 500;
+
+/** Taps this soon after a new question were aimed at the one before it. */
+export const TAP_GUARD_MS = 250;
+
+/** A missed fact comes back after this many other questions, and once more later. */
+const RETRY_SOON = 4;
+const RETRY_LATER = 10;
 
 export interface AttemptRecord {
   clientId: string;
@@ -60,6 +73,15 @@ export interface Outcome {
   timedOut: boolean;
 }
 
+/** A missed fact waiting to be asked again. */
+interface Retry {
+  fact: FactChoice;
+  /** The first `questionId` it may come back on. */
+  dueAt: number;
+  /** 1 for the first return, 2 for the check a little later. */
+  round: 1 | 2;
+}
+
 export interface GameState {
   settings: GameSettings;
   question: Question;
@@ -79,7 +101,7 @@ export interface GameState {
   won: boolean;
   /** The session was ended on purpose rather than by reaching the goal. */
   stopped: boolean;
-  /** The points sank too far below zero: the game, and the level, are lost. */
+  /** The points sank too far below zero: this try at the level is over. */
   lost: boolean;
   /**
    * Every reason the clock is currently stopped. A set rather than a boolean
@@ -93,6 +115,12 @@ export interface GameState {
   pausedAt: number | null;
   /** Drained by the persistence effect, never read by the UI. */
   pending: AttemptRecord[];
+  /** Missed facts to bring back this sitting. In memory only. */
+  retries: Retry[];
+  /** Which return the question on screen is, 0 for an ordinary one. */
+  retryRound: 0 | 1 | 2;
+  /** Epoch ms the question on screen was answered. */
+  settledAt: number;
 }
 
 /** Who stopped the clock. */
@@ -108,6 +136,7 @@ type Action =
   | { type: "backspace" }
   | { type: "pause"; reason: PauseReason; value: boolean; now: number }
   | { type: "stop" }
+  | { type: "continue"; now: number; getStats: StatsSource }
   | { type: "applySettings"; settings: GameSettings; now: number; getStats: StatsSource }
   | { type: "restart"; now: number; getStats: StatsSource }
   | { type: "drain" };
@@ -119,16 +148,36 @@ function freshQuestion(
   getStats: StatsSource,
 ) {
   const previous = state.question?.problem;
+  const questionId = (state.questionId ?? 0) + 1;
+  let retries = state.retries ?? [];
+  let retryRound: 0 | 1 | 2 = 0;
+  let question: Question | null = null;
+
+  const due = settings.adaptive ? retries.find((retry) => retry.dueAt <= questionId) : undefined;
+  if (due) {
+    retries = retries.filter((retry) => retry !== due);
+    const again = nextQuestion(settings, defaultRng, { fact: due.fact });
+    // The parent may have changed the settings since it was missed.
+    if (questionFitsSettings(again, settings)) {
+      question = again;
+      retryRound = due.round;
+    }
+  }
+
+  question ??= nextQuestion(settings, defaultRng, {
+    stats: getStats(),
+    now,
+    // Never ask the same cell twice running, however weak it is.
+    avoid: previous
+      ? factId(previous.op, previous.factA, previous.factB, settings.difficulty)
+      : undefined,
+  });
+
   return {
-    question: nextQuestion(settings, defaultRng, {
-      stats: getStats(),
-      now,
-      // Never ask the same cell twice running, however weak it is.
-      avoid: previous
-        ? factId(previous.op, previous.factA, previous.factB, settings.difficulty)
-        : undefined,
-    }),
-    questionId: (state.questionId ?? 0) + 1,
+    question,
+    retries,
+    retryRound,
+    questionId,
     askedAt: now,
     phase: "asking" as const,
     outcome: null,
@@ -163,6 +212,8 @@ export interface SessionSnapshot {
   hidden: number[];
   /** Epoch ms, so whoever restores it can decide the session is too old. */
   savedAt: number;
+  /** Left hours ago: the points still count, the sitting itself is over. */
+  stale?: boolean;
 }
 
 export function createInitialState(
@@ -171,6 +222,13 @@ export function createInitialState(
   getStats: StatsSource = NO_STATS,
   resume: SessionSnapshot | null = null,
 ): GameState {
+  if (resume?.stale) {
+    // With a goal, "finish for today" only closes the sitting: the level goes
+    // on tomorrow. Without one the points were paid out when it was closed.
+    if (settings.goalEnabled) resume = { ...resume, stopped: false };
+    else if (resume.stopped) resume = null;
+  }
+
   // Only if it still belongs here: the parent may have changed the difficulty,
   // or the child levelled up, between the tab closing and this one opening.
   const restored =
@@ -186,6 +244,7 @@ export function createInitialState(
     paused: false,
     pausedAt: null,
     pending: [],
+    settledAt: 0,
     // Restored too, so reloading the page is not a way to skip the wait.
     halfHalfReadyAt: resume?.halfHalfReadyAt ?? 0,
     ...freshQuestion(settings, {}, now, getStats),
@@ -231,6 +290,7 @@ function settle(
     usedHalfHalf: state.usedHalfHalf,
     usedVisualHint: state.usedVisualHint,
     fast,
+    timedOut,
   });
 
   const record: AttemptRecord = {
@@ -258,8 +318,22 @@ function settle(
   const won = isGoalReached(result.state, state.settings);
   const lost = !won && isGameLost(result.state, state.settings);
 
+  // Practising a miss while it is fresh is worth more than meeting it again
+  // some day. A first return answered right gets one more look later on.
+  const fact: FactChoice = { op: problem.op, a: problem.factA, b: problem.factB };
+  const round = !isCorrect ? 1 : state.retryRound === 1 ? 2 : null;
+  let retries = state.retries.filter(
+    (retry) => retry.fact.op !== fact.op || retry.fact.a !== fact.a || retry.fact.b !== fact.b,
+  );
+  if (round !== null) {
+    const wait = round === 1 ? RETRY_SOON : RETRY_LATER;
+    retries = [...retries, { fact, round, dueAt: state.questionId + 1 + wait }];
+  }
+
   return {
     ...state,
+    retries,
+    settledAt: now,
     score: result.state,
     phase: won || lost ? "finished" : "revealed",
     won,
@@ -329,7 +403,8 @@ export function gameReducer(state: GameState, action: Action): GameState {
     }
 
     case "visualHint":
-      return state.usedVisualHint ? state : { ...state, usedVisualHint: true };
+      // Looking at the picture after a miss is learning, not a lifeline.
+      return state.usedVisualHint || state.phase !== "asking" ? state : { ...state, usedVisualHint: true };
 
     case "typeDigit": {
       if (state.phase !== "asking") return state;
@@ -394,7 +469,30 @@ export function gameReducer(state: GameState, action: Action): GameState {
         pausedAt: null,
       };
 
+    /**
+     * Going on after "finish for today": same level, same points, and the same
+     * question if it was left unanswered.
+     */
+    case "continue": {
+      if (state.phase !== "finished" || state.won || state.lost) return state;
+      const board = {
+        ...state,
+        phase: "asking" as const,
+        stopped: false,
+        pausedBy: [],
+        paused: false,
+        pausedAt: null,
+      };
+      return state.outcome === null && questionFitsSettings(state.question, state.settings)
+        ? { ...board, askedAt: action.now }
+        : { ...board, ...freshQuestion(state.settings, state, action.now, action.getStats) };
+    }
+
     case "applySettings": {
+      // A finished board is a summary. Dealing a question behind it would set
+      // the game going again with the win still on it, and pay the level twice.
+      if (state.phase === "finished") return { ...state, settings: action.settings };
+
       // Difficulty or operations changing mid-question would leave stale tiles
       // on screen, so that starts a clean round. A change the question survives
       // — sound, the goal, the timer, or the profile's own settings arriving
@@ -487,13 +585,15 @@ export function useGame({
     // Paused counts as away: the next question waits rather than being asked to
     // an empty room and starting its clock there.
     if (state.paused) return;
-    const delay = state.outcome?.timedOut ? TIMEOUT_REVEAL_MS : REVEAL_MS;
+    // A miss waits for a tap: a second was not enough to take in the right
+    // answer, and an abandoned tablet went on losing question after question.
+    if (!state.outcome?.isCorrect) return;
     const id = window.setTimeout(
       () => dispatch({ type: "next", now: Date.now(), getStats: readStats }),
-      delay,
+      REVEAL_MS,
     );
     return () => window.clearTimeout(id);
-  }, [state.phase, state.questionId, state.paused, state.outcome?.timedOut, readStats]);
+  }, [state.phase, state.questionId, state.paused, state.outcome?.isCorrect, readStats]);
 
   /**
    * The countdown. Paused while a dialog is open, so the clock cannot run out
@@ -504,6 +604,8 @@ export function useGame({
     if (!state.settings.timerEnabled) return;
     if (state.phase !== "asking") return;
     if (state.paused) return;
+    // Counting a picture takes as long as it takes, and earns nothing anyway.
+    if (state.usedVisualHint) return;
 
     const deadline = state.askedAt + state.settings.timerSec * 1000;
     const remaining = deadline - Date.now();
@@ -521,6 +623,7 @@ export function useGame({
     state.questionId,
     state.phase,
     state.paused,
+    state.usedVisualHint,
     state.askedAt,
     state.settings.timerEnabled,
     state.settings.timerSec,
@@ -594,10 +697,24 @@ export function useGame({
     dispatch({ type: "drain" });
   }, [state.pending, onAttempt]);
 
-  const answer = useCallback(
-    (value: number) => dispatch({ type: "answer", value, now: Date.now() }),
-    [],
-  );
+  const live = useRef(state);
+  live.current = state;
+  const firstQuestion = useRef(state.questionId);
+
+  const answer = useCallback((value: number) => {
+    const now = Date.now();
+    const { questionId, askedAt } = live.current;
+    if (questionId !== firstQuestion.current && now - askedAt < TAP_GUARD_MS) return;
+    dispatch({ type: "answer", value, now });
+  }, []);
+
+  /** On from a miss, once the child has had a moment to see the right answer. */
+  const next = useCallback(() => {
+    const now = Date.now();
+    const { phase, paused, settledAt } = live.current;
+    if (phase !== "revealed" || paused || now - settledAt < MISS_SETTLE_MS) return;
+    dispatch({ type: "next", now, getStats: readStats });
+  }, [readStats]);
   const submitTyped = useCallback(() => {
     dispatch({ type: "answer", value: Number(state.typed), now: Date.now() });
   }, [state.typed]);
@@ -605,6 +722,7 @@ export function useGame({
   return {
     state,
     answer,
+    next,
     submitTyped,
     typeDigit: useCallback((digit: string) => dispatch({ type: "typeDigit", digit }), []),
     backspace: useCallback(() => dispatch({ type: "backspace" }), []),
@@ -621,6 +739,10 @@ export function useGame({
     stop: useCallback(() => dispatch({ type: "stop" }), []),
     restart: useCallback(
       () => dispatch({ type: "restart", now: Date.now(), getStats: readStats }),
+      [readStats],
+    ),
+    playOn: useCallback(
+      () => dispatch({ type: "continue", now: Date.now(), getStats: readStats }),
       [readStats],
     ),
   };

@@ -36,11 +36,18 @@ const COMBO_TIERS = [
 ] as const;
 
 /**
- * Penalties climb much faster than the combo does, by design: a bad run should
- * hurt quickly enough to be worth escaping, and the only way out is a correct
- * answer. Last entry repeats as the cap.
+ * What each wrong answer in a row costs; the last entry repeats as the cap.
+ *
+ * Scaled to what a right answer earns, so one slip never costs more than one
+ * right answer and a bad run at most two. A flat table made Easy, the mode for
+ * children who are still learning, the easiest one to lose.
  */
-const PENALTIES = [10, 25, 45, 70] as const;
+const PENALTIES: Record<Difficulty, readonly number[]> = {
+  easy: [3, 5, 8, 10],
+  medium: [5, 10, 15, 20],
+  hard: [8, 15, 23, 30],
+  expert: [13, 25, 38, 50],
+};
 
 const FAST_FACTOR = 1.25;
 
@@ -52,10 +59,10 @@ export function comboMultiplier(goodStreak: number): number {
 }
 
 /** `badStreak` is 1-based: the first wrong answer in a row is 1. */
-export function penaltyFor(badStreak: number): number {
+export function penaltyFor(badStreak: number, difficulty: Difficulty): number {
   if (badStreak <= 0) return 0;
-  const index = Math.min(badStreak, PENALTIES.length) - 1;
-  return PENALTIES[index] as number;
+  const table = PENALTIES[difficulty];
+  return table[Math.min(badStreak, table.length) - 1] as number;
 }
 
 /** Streak length that unlocks the next multiplier, or null at the cap. */
@@ -74,6 +81,8 @@ export interface AttemptInput {
   usedVisualHint: boolean;
   /** Answered in under half the allotted time. Only ever true with the timer on. */
   fast: boolean;
+  /** Nobody answered in time. Ends the combo, but costs no points. */
+  timedOut?: boolean;
 }
 
 export interface AttemptResult {
@@ -97,7 +106,7 @@ export function applyAttempt(
   input: AttemptInput,
 ): AttemptResult {
   const previousMultiplier = comboMultiplier(state.goodStreak);
-  const previousPenalty = penaltyFor(state.badStreak);
+  const previousPenalty = penaltyFor(state.badStreak, input.difficulty);
 
   if (input.isCorrect) {
     /**
@@ -155,8 +164,10 @@ export function applyAttempt(
     };
   }
 
-  const badStreak = state.badStreak + 1;
-  const delta = -penaltyFor(badStreak);
+  // Running out of time is not a wrong answer: it may be a slow thinker, or a
+  // tablet left on the sofa. It neither costs points nor feeds a bad run.
+  const badStreak = input.timedOut ? state.badStreak : state.badStreak + 1;
+  const delta = input.timedOut ? 0 : -penaltyFor(badStreak, input.difficulty);
 
   return {
     state: {

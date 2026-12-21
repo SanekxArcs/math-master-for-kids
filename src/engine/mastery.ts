@@ -1,4 +1,5 @@
 import { randInt, type Rng } from "./rng.ts";
+import { subtractionBounds } from "./problem.ts";
 import type { Difficulty, GameSettings, Op } from "./types.ts";
 
 /**
@@ -227,22 +228,29 @@ export function pickFact(
   };
 
   const candidates: FactChoice[] = [];
+  const sub = subtractionBounds(settings);
 
   if (cells <= ENUMERATE_LIMIT) {
     for (const op of ops) {
+      if (op === "sub") {
+        for (let b = sub.min; b <= sub.maxB; b++) {
+          for (let a = b + sub.min; a <= sub.maxA(b); a++) candidates.push({ op, a, b });
+        }
+        continue;
+      }
       for (let a = min; a <= max1; a++) {
         for (let b = min; b <= max2; b++) candidates.push(canonical(op, a, b));
       }
     }
   } else {
     for (let i = 0; i < SAMPLE_SIZE; i++) {
-      candidates.push(
-        canonical(
-          ops[randInt(rng, 0, ops.length - 1)] as Op,
-          randInt(rng, min, max1),
-          randInt(rng, min, max2),
-        ),
-      );
+      const op = ops[randInt(rng, 0, ops.length - 1)] as Op;
+      if (op === "sub") {
+        const b = randInt(rng, sub.min, sub.maxB);
+        candidates.push({ op, a: randInt(rng, b + sub.min, sub.maxA(b)), b });
+      } else {
+        candidates.push(canonical(op, randInt(rng, min, max1), randInt(rng, min, max2)));
+      }
     }
   }
 
