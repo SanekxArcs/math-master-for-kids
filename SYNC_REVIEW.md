@@ -58,6 +58,29 @@ between physical devices.
   are not shared through persistent local storage with the child's tab.
 - Existing root restore links remain supported; game/pet navigation uses /play.
 
+## Changes in December 2026
+
+- **Lost replies.** Every save carries a unique `saveId`, noted on the device
+  before it is sent and stored with the save. When the reply never arrives, the
+  device recognises its own save on the next try, adopts that revision and
+  sends whatever was played since. No conflict is shown.
+- **Holiday switched on mid-round.** The server marks such a save with the
+  device revision it was based on (`parentBase`). The device adds the holiday to
+  its own save instead of asking which game to keep.
+- **Fewer uploads.** Mid-round changes wait up to 20 seconds from the first
+  one. Wins, losses, purchases and pet changes go after 300 ms, and hiding or
+  leaving the page sends at once. The live query no longer returns a device's
+  own save to it, only the new revision.
+- **Answers.** Sent and recorded oldest first. A late answer never moves "last
+  seen" back, and a clock running ahead is trusted by at most five minutes.
+  Answers the game could not have produced are dropped without failing the batch.
+- **Daily totals.** `dailyStats` is updated in the same transaction as the
+  answers, once per answer. Older answers are added in the background, marked
+  with `statDay` so none is counted twice. Totals are deleted with the history.
+- **Blocked profiles.** Reported as `blocked`, not `unlinked`. The device keeps
+  its credentials, save and unsent answers.
+- **Storage.** After linking, the app asks the browser once to keep its data.
+
 ## Remaining limits
 
 1. **Local storage/IndexedDB failures remain best effort.** The existing
@@ -78,7 +101,7 @@ between physical devices.
 
 ## Verification
 
-Final checks: all 317 tests across 28 files passed; the production build,
+Checks of the October 2026 review: all 317 tests across 28 files passed; the production build,
 TypeScript checks, PWA generation and whitespace checks passed.
 
 The production build includes TypeScript checking and PWA generation. The test

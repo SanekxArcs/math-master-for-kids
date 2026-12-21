@@ -28,10 +28,10 @@
 
 ## The loop
 
-1. **Answer.** Tap the right tile, or type it on a numpad in expert mode. Correct answers in a row raise a combo multiplier, wrong ones cost escalating penalties.
-2. **Reach the goal.** Each of the 20 levels has a points goal that grows. Fall to minus 25% of the goal and the run restarts at level 1.
-3. **Get paid.** Winning a level pays coins. A daily streak adds more.
-4. **Spend.** Coins buy food, care and toys for a pet, and clothes from a 31-item wardrobe. Pets get hungry, dirty and sad over time, can get sick, and can be revived.
+1. **Answer.** Tap the right tile, or type it on a numpad in expert mode. Correct answers in a row raise a combo multiplier, wrong ones cost points: a little on easy, more on expert. After a mistake the right answer stays on screen until the child taps it, and the same sum comes back a few questions later. Running out of time costs nothing.
+2. **Reach the goal.** Each of the 20 levels has a points goal that grows. Fall to minus 25% of the goal and the same level starts again. Levels already won are never lost.
+3. **Get paid.** Winning a level pays coins. Ten right answers a day pay a daily bonus that grows with the streak, whether or not a level was won.
+4. **Spend.** Coins buy food, care and toys for a pet, and clothes from a 31-item wardrobe. Pets get hungry, dirty and sad over time, and can get sick. A pet left alone for too long stays with the vet until the child brings it home.
 5. **Prestige.** Trade completed levels once for a permanent coin multiplier and start again faster.
 
 Nothing in the game is random for its own sake. Wrong answer choices stay close to the real one, and the next question leans toward facts the child keeps missing.
@@ -41,11 +41,11 @@ Nothing in the game is random for its own sake. Wrong answer choices stay close 
 - **Four operations** with operand limits set by the parent, plus a toggle for 0 and 1.
 - **Four difficulties.** Easy and medium show 2 or 4 tiles, hard shows 6, expert needs a typed answer. Base points 5, 10, 15, 25. Fast answers earn 1.25×.
 - **Combos.** ×2 from 5 in a row, ×3 from 15, ×4 from 30.
-- **Hints that teach.** Ten-frames for + and −, dot groups for × and ÷, sharing into boxes for division, an animated count-together, a drawable times-zero hint, and a 50:50 with a cooldown. A hint costs the streak, so it is a choice.
+- **Hints that teach.** Ten-frames for + and −, dot groups for × and ÷, sharing into boxes for division, an animated count-together, a drawable times-zero hint, and a 50:50 with a cooldown (not on easy, where it would give the answer away). A hint costs the streak, so it is a choice. Sums and hints can be read aloud.
 - **Adaptive practice.** Per-fact mastery with a 21-day half-life weights the next question toward weak facts. Parents can switch it off.
 - **Six pets** to choose from: horse, cat, dog, bunny, unicorn, tiger. Rename, pet, feed, bathe, put to sleep, pick a favourite, save up for a wish. A 20-second catch game for fun, with no coins and no way to lose.
-- **Sessions that survive.** Close the tab mid-round and come back within six hours. Won rounds never expire.
-- **Feel.** Synthesized sounds with no audio files, confetti on combos and wins, motion animations with a reduced-motion setting, and an onboarding walkthrough with scenes. Dark mode follows the system.
+- **Sessions that survive.** Close the tab mid-round and come back to the same question. After six hours the points stay and only the streak starts again.
+- **Feel.** Synthesized sounds with no audio files, confetti on combos and wins, motion animations with a reduced-motion setting, a lighter mode picked automatically on tablets with little memory, and an onboarding walkthrough with scenes. Dark mode follows the system.
 
 ## For the parent
 
@@ -53,11 +53,11 @@ A dashboard at `/parent` that works from the parent's own phone, not the child's
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | Stat tiles, a 14-day chart, accuracy by operation, most-missed facts with the wrong answers given, week-over-week suggestions, and a holiday switch that pauses pet decay |
+| **Overview** | Stat tiles, a 14-day chart, accuracy by operation, most-missed facts with the wrong answers given, suggestions based on this week's answers at the current difficulty (with an undo), and a holiday switch that pauses pet decay |
 | **Tables** | A mastery grid per difficulty |
 | **History** | The full attempt log |
 | **Settings** | Operations, limits, difficulty, timer, hints, adaptive mode, sound. Changes land on the child's device live |
-| **Account** | PIN, name, locale |
+| **Account** | PIN, name, locale, a new pairing code, signing the device out, deleting the child's data |
 
 There is a guided walkthrough the first time.
 
@@ -65,21 +65,24 @@ There is a guided walkthrough the first time.
 
 No emails, no passwords for kids.
 
-- The parent creates a child profile and gets a **6-character pairing code** and a **PIN**.
+- The parent creates a child profile and gets a **6-character pairing code** and a **PIN** of 6 to 8 digits. Older 4-digit PINs keep working until they are changed.
 - The child's device links with the code alone, shown as a QR code that opens a `/pair` link. Scanning uses the Barcode Detection API with a jsQR fallback.
+- A new PIN or a new pairing code leaves linked devices connected. A new code stops the old one from linking anything else.
+- After five wrong PINs the login waits 5 minutes, then 15, 30 and at most 60. It always opens again by itself.
 - The parent dashboard needs code plus PIN. Its session lives only in that browser tab, and opening child mode revokes it.
 
-An owner page at `/admin` behind a password shows usage and live activity, and can block, unblock or delete profiles. The first login forces a password change, and logins are rate-limited and lock after too many attempts.
+An owner page at `/admin` behind a password shows usage and live activity, and can block, unblock or delete profiles. A blocked child's device keeps its credentials and unsent answers, and carries on once unblocked. The first login forces a password change, and logins are rate-limited and lock after too many attempts.
 
 ## Offline first, synced always
 
 The app is a PWA and keeps working with no network. Durability comes from the data model, not from caching:
 
 - **Dexie (IndexedDB)** holds an outbox of attempts, device identity, a mirror of settings for offline starts, and per-fact mastery. Game, pet and session state live in localStorage, scoped per profile.
-- **Convex** holds profiles, devices, settings, attempts, fact stats, and a full save snapshot with a server revision.
-- The outbox drains when the device comes online, with a 30-second backstop. Uploads are idempotent by client id.
-- Saves use compare-and-save on the server revision. On a real conflict the user picks which save to keep, and local recovery copies are kept.
-- The page saves the moment it goes hidden. A fresh device waits for its first restore before play.
+- **Convex** holds profiles, devices, settings, attempts, fact stats, daily totals, and a full save snapshot with a server revision.
+- The outbox drains when the device comes online, with a 30-second backstop. Uploads are idempotent by client id and go oldest first, so mastery builds up in the right order.
+- The dashboard reads daily totals, not single answers. They are kept in the same transaction as the answers. Totals for older answers are built in the background after the first answer from an updated device; until then the overview uses the latest 500 and says so.
+- Saves use compare-and-save on the server revision. Each has its own id, so a save whose reply was lost is recognised instead of reported as a conflict. On a real conflict the user picks which save to keep, and local recovery copies are kept.
+- Mid-round changes are sent together, at most 20 seconds late. A win or a purchase is sent at once, and the page saves the moment it goes hidden. A fresh device waits for its first restore before play.
 
 Tabs left open across a deploy are handled too. If a lazy chunk is gone, the page updates the service worker and reloads once, never while offline and never losing game data. The worker refreshes open parent and admin tabs on activation but leaves an active game alone.
 
@@ -99,14 +102,14 @@ pnpm dev                       # Vite, in another
 Set `ADMIN_PASSWORD` in the Convex environment for the first `/admin` login.
 
 ```sh
-pnpm test            # Vitest, 43 test files: engine, sync, components
+pnpm test            # Vitest, 48 test files: engine, sync, components
 pnpm typecheck
 pnpm build           # tsc -b && vite build
 pnpm icons           # redraws the PWA icons from code
-node scripts/verify-backend.mjs   # 26 end-to-end checks against the dev deployment
+node scripts/verify-backend.mjs   # 45 end-to-end checks against the dev deployment
 ```
 
-Deploy the Convex backend before the frontend. New snapshot fields are optional, so old clients keep working. `vercel.json` serves `dist` as a single-page app, caches `/assets` for a year and never caches the service worker, the manifest or `index.html`. Vercel runs no functions; Convex is the whole backend.
+Deploy the Convex backend before the frontend. New snapshot fields are optional, so old clients keep working. `vercel.json` serves `dist` as a single-page app, caches `/assets` for a year and never caches the service worker, the manifest or `index.html`. It also sends the security headers. The content security policy allows the inline script in `index.html` by its hash: after changing that script, update the hash in `vercel.json` (`deployHeaders.test.ts` fails until you do). It allows Convex on `*.convex.cloud` only. Vercel runs no functions; Convex is the whole backend.
 
 ## Routes
 
@@ -119,7 +122,7 @@ Deploy the Convex backend before the frontend. New snapshot fields are optional,
 | `/parent/*` | Parent dashboard |
 | `/admin` | Owner page |
 
-Parent and admin bundles are lazy-loaded and kept out of the precache, so they never land on a child's tablet by accident.
+Parent, admin and QR-reader bundles are lazy-loaded and kept out of the precache, so they never land on a child's tablet by accident. Once opened they are cached, and work offline until the next release changes them.
 
 ## Project layout
 
