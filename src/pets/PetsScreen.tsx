@@ -910,7 +910,7 @@ function RenameDialog({ pet, onClose }: { pet: Pet; onClose: () => void }) {
 }
 
 /** A shop item, as a candy tile in its kind's colour, with its price on a coin. */
-/** Twinkling stars and a moon over the sleeping pet. Decoration only. */
+/** Twinkling stars over the sleeping pet; the scene itself draws the moon. Decoration only. */
 function NightSky() {
   const stars = [
     [12, 14, 0],
@@ -922,7 +922,6 @@ function NightSky() {
   ] as const;
   return (
     <span className="pointer-events-none absolute inset-0" aria-hidden>
-      <span className="absolute right-6 top-5 size-10 rounded-full bg-[oklch(0.95_0.06_95)] shadow-[0_0_30px_8px_oklch(0.95_0.08_95/0.5),inset_-6px_-4px_0_oklch(0.85_0.08_85)]" />
       {stars.map(([left, top, delay]) => (
         <span
           key={`${left}-${top}`}

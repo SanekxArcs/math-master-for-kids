@@ -1,74 +1,57 @@
-import type { Mood } from "@/engine";
-import {
-  BLUSH,
-  FrontEye,
-  VetSign,
-  Lid,
-  MudSplats,
-  Rumble,
-  SICK_BLUSH,
-  Shades,
-  Sparkles,
-  Tear,
-  Thermometer,
-  Wear,
-  Zzz,
-  origin,
-  type Anchor,
-  type SpeciesArtProps,
-} from "./parts";
+import { AccessoryShape } from "./accessories";
+import { MudSplats, Rumble, Sparkles, Tear, VetSign, Wear, Zzz, origin, placed, type Anchor, type SpeciesArtProps } from "./parts";
+import { Both, Brows, Cheeks, GroundShadow, PlushEyes, PlushMouth, PlushPaints, usePaint, type Tone } from "./plush";
 
 /**
- * The bunny, sitting and facing us: a big round head, long ears (the right one
- * flopping over at the tip), big hind feet with their pads showing, and a
- * cotton tail peeking out at the side.
+ * The bunny: milky fur, one long ear up and one folded over, big hind feet with
+ * their pads showing, and a cotton tail peeking out at the side.
  */
 
-const FUR = "#e8dfd5";
-const FUR_DARK = "#cec1b3";
-const FUR_SHADE = "#b9ab9d";
-const TUMMY = "#fbf8f4";
-const PINK = "#f6b3c2";
-const PINK_DARK = "#ec8fa6";
-const NOSE = "#f08aa2";
-const MOUTH = "#7a4550";
+const TONES: Record<string, Tone> = {
+  coat: ["#fffaf4", "#f3e4d6", "#d3b7a4"],
+  cream: ["#ffffff", "#fffaf5", "#ecdacb"],
+  pink: ["#ffd3dc", "#fba9bc", "#e57f9b"],
+};
+const IRIS: Tone = ["#d59af0", "#8a4fb8", "#3a1d56"];
+const BROW = "#b08f7c";
+const MOUTH = "#8a4a58";
 
-const EYE_L = 87;
-const EYE_R = 113;
-const EYE_Y = 82;
-const EYE_SIZE = 1.3;
+const EYE = { y: 84, gap: 22 };
 
-const ANCHORS: Record<"hat" | "face" | "neck" | "wings" | "cape", Anchor> = {
-  hat: { x: 100, y: 48, scale: 1.05 },
-  face: { x: 100, y: EYE_Y, scale: 1.2 },
-  neck: { x: 100, y: 118, scale: 1.05 },
-  wings: { x: 100, y: 128, scale: 1.5 },
-  cape: { x: 82, y: 112, rotate: 6, scale: 1.45 },
+const ANCHORS: Record<"hat" | "headset" | "face" | "neck" | "wings" | "cape", Anchor> = {
+  hat: { x: 100, y: 48, scale: 1 },
+  // The headset hugs the sides of the big head, so the boom reaches the mouth.
+  headset: { x: 100, y: 64, scale: 1.55 },
+  face: { x: 100, y: EYE.y, scale: EYE.gap / 11 },
+  neck: { x: 100, y: 125, scale: 1.08 },
+  wings: { x: 100, y: 128, scale: 1.55 },
+  cape: { x: 86, y: 118, rotate: 6, scale: 1.4 },
 };
 
 const MUD_SPOTS = [
-  "M66 140c4-5 11-3 11 3s-6 7-10 5-5-4-1-8z",
-  "M122 150c3-4 10-3 10 2s-5 7-9 6-4-4-1-8z",
-  "M104 126c3-3 8-2 8 2s-4 5-7 4-3-3-1-6z",
-  "M84 164c3-3 8-2 8 2s-4 5-7 4-3-3-1-6z",
+  "M62 142c4-5 11-3 11 3s-6 7-10 5-5-4-1-8z",
+  "M128 140c3-4 10-3 10 2s-5 7-9 6-4-4-1-8z",
+  "M102 142c3-3 8-2 8 2s-4 5-7 4-3-3-1-6z",
+  "M84 154c3-3 8-2 8 2s-4 5-7 4-3-3-1-6z",
 ];
 
 const SPARKLES = [
-  [34, 62, 0],
-  [170, 44, 0.6],
-  [30, 138, 1.2],
-  [172, 128, 0.9],
+  [30, 62, 0],
+  [176, 60, 0.6],
+  [26, 138, 1.2],
 ] as const;
 
 export function Bunny({ mood, mud, worn }: SpeciesArtProps) {
+  const { id, paint } = usePaint();
   const droopy = mood === "sad" || mood === "sick";
   const back = worn.back;
 
   return (
     <>
-      <ellipse className="pet-shadow" style={origin(100, 182)} cx="100" cy="182" rx="54" ry="7" fill="#000" opacity="0.14" />
+      <PlushPaints id={id} tones={TONES} iris={IRIS} />
+      <GroundShadow paint={paint} rx={62} />
 
-      <g className="pet-bob" style={origin(100, 176)}>
+      <g className="pet-bob" style={origin(100, 178)}>
         {/* Wings and cape hang behind everything, poking out at both sides. */}
         {back === "wings" && <Wear slot="back" worn={worn} at={ANCHORS.wings} />}
         {back === "cape" && (
@@ -78,193 +61,85 @@ export function Bunny({ mood, mud, worn }: SpeciesArtProps) {
           </>
         )}
 
-        {/* The cotton tail, peeking out from behind on the right. */}
-        <g className="pet-tail" style={origin(134, 158)}>
-          <circle cx="146" cy="156" r="11" fill={TUMMY} />
-          <circle cx="140" cy="148" r="7" fill={TUMMY} />
-          <circle cx="153" cy="149" r="6" fill={TUMMY} />
-          <circle cx="152" cy="163" r="6" fill={TUMMY} />
-          <path d="M142 164c5 3 11 2 14-3" stroke={FUR_DARK} strokeWidth="2" fill="none" strokeLinecap="round" opacity="0.7" />
+        {/* The cotton tail: a scalloped puff. */}
+        <g className="pet-tail" style={origin(140, 160)}>
+          <path d="M140 144c4-5 12-4 14 1 6-1 10 4 8 9 5 3 4 11-1 12 0 6-7 9-11 6-5 4-13 0-13-6z" fill={paint("cream")} />
         </g>
 
-        <g className="pet-body" style={origin(100, 170)}>
-          <path d="M100 106c-30 0-44 26-42 50 2 16 18 22 42 22s40-6 42-22c2-24-12-50-42-50z" fill={FUR} />
-          {/* Haunches either side, a shade darker where they tuck under. */}
-          <path d="M60 150c2-12 12-18 22-16" stroke={FUR_DARK} strokeWidth="3" fill="none" strokeLinecap="round" />
-          <path d="M140 150c-2-12-12-18-22-16" stroke={FUR_DARK} strokeWidth="3" fill="none" strokeLinecap="round" />
-          <ellipse cx="100" cy="148" rx="23" ry="26" fill={TUMMY} />
-          <path d="M92 128q8 4 16 0" stroke={FUR_DARK} strokeWidth="1.6" fill="none" strokeLinecap="round" opacity="0.6" />
-          <ellipse cx="84" cy="120" rx="12" ry="5" fill="#fff" opacity="0.3" />
+        <g className="pet-body" style={origin(100, 178)}>
+          <path d="M100 108c-24 0-40 18-43 42-2 19 13 28 43 28s45-9 43-28c-3-24-19-42-43-42z" fill={paint("coat")} />
+          <ellipse cx="100" cy="150" rx="27" ry="25" fill={paint("cream")} />
           <MudSplats spots={MUD_SPOTS} count={mud} />
-
-          {/* Front paws, tucked in against the tummy. */}
-          <Paw x={88} />
-          <Paw x={112} />
+          <ellipse cx="100" cy="123" rx="42" ry="13" fill={paint("shade")} />
         </g>
 
-        <Foot x={72} tilt={-10} />
-        <Foot x={128} tilt={10} />
-
+        {mood === "hungry" && <Rumble x={91} y={150} color={MOUTH} />}
         {/* The hunter's sword, slung across the chest from its strap. */}
-        {back === "hunterSword" && <Wear slot="back" worn={worn} at={{ x: 100, y: 142, scale: 0.85 }} />}
+        {back === "hunterSword" && <Wear slot="back" worn={worn} at={{ x: 100, y: 150, scale: 0.85 }} />}
         <Wear slot="neck" worn={worn} at={ANCHORS.neck} />
 
-        <g className="pet-head" style={origin(100, 112)}>
-          {/* The left ear stands tall; the right one flops over at the tip. Sad, they fold out and down. */}
-          <g transform={`rotate(${droopy ? -58 : -9} 88 52)`}>
-            <g className="pet-ear" style={origin(88, 52)}>
-              <path d="M79 54c-6-18-5-40 5-46 10-3 14 18 13 44z" fill={FUR} />
-              <path d="M84 50c-4-14-3-30 2-36 5 2 7 18 6 36z" fill={PINK} />
-              <path d="M86 20c1 8 1 18 1 26" stroke={PINK_DARK} strokeWidth="1.6" fill="none" strokeLinecap="round" opacity="0.6" />
+        {/* Little arms held at the chest, and the great big feet. */}
+        <Both>
+          <path d="M66 132c5-6 13-5 18 1 5 7 7 15 2 18-5 4-11-1-15-6-4-4-8-9-5-13z" fill={paint("coat")} />
+          <path d="M78 147c2 2 4 3 6 3" stroke="#c7a792" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          <ellipse cx="71" cy="168" rx="19" ry="13" fill={paint("coat")} />
+          <ellipse cx="70" cy="171.5" rx="8" ry="5.5" fill={paint("pink")} />
+          <circle cx="60" cy="163.5" r="3" fill={paint("pink")} />
+          <circle cx="68" cy="160.5" r="3.2" fill={paint("pink")} />
+          <circle cx="76.5" cy="162" r="3" fill={paint("pink")} />
+        </Both>
+
+        <g className="pet-head" style={origin(100, 120)}>
+          {/* Unhappy ears lie down: the straight one swings out to the side. */}
+          <g transform={droopy ? "rotate(-48 80 56)" : undefined}>
+            <g className="pet-ear" style={origin(82, 58)}>
+              <path d="M74 62C62 42 56 18 64 7c3-5 9-6 14-2 12 9 18 32 17 55z" fill={paint("coat")} />
+              <path d="M78 54C69 38 65 20 69 13c2-3 5-3 7-1 8 8 12 25 11 42z" fill={paint("pink")} />
             </g>
           </g>
-          <g transform={`rotate(${droopy ? 58 : 9} 112 52)`}>
-            <g className="pet-ear-alt" style={origin(112, 52)}>
-              <path d="M103 53c-2-14 0-28 6-34 6-6 18-6 26 2 5 5 6 12 3 16-4-6-10-8-16-4-2 6-1 14 0 22z" fill={FUR} />
-              <path d="M109 49c-1-10 0-20 4-25 5-4 13-3 18 2 2 3 2 6 1 8-4-4-9-5-13-2-3 5-3 11-2 17z" fill={PINK} />
-              {/* The underside of the flopped tip, in fur shade. */}
-              <path d="M122 32c5-4 11-3 16 3 1 3 0 5-1 6-4-6-10-8-15-6z" fill={FUR_DARK} />
+          <g transform={droopy ? "rotate(34 122 56)" : undefined}>
+            <g className="pet-ear-alt" style={origin(118, 58)}>
+              <path d="M105 60c0-22 6-42 17-49 13-8 27 1 32 17 3 10 3 22-1 27-3 4-9 3-11-2-2-6-6-10-10-10-3 6-5 12-6 19z" fill={paint("coat")} />
+              <path d="M113 56c1-18 5-32 12-37 4-3 9-3 12-1-6 7-10 21-13 38z" fill={paint("pink")} />
+              <path d="M132 43c-2-8 0-17 6-22 9 3 15 14 16 27-1 8-3 9-6 9-3-7-9-13-16-14z" fill={paint("cream")} />
             </g>
           </g>
 
-          <ellipse cx="100" cy="78" rx="40" ry="36" fill={FUR} />
-          {/* Fluffy cheeks bulging at the bottom, a forehead catching the light. */}
-          <path d="M62 86c-4 10 0 20 8 24 4 2 7 0 8-2" fill={FUR} />
-          <path d="M138 86c4 10 0 20-8 24-4 2-7 0-8-2" fill={FUR} />
-          <path d="M64 96c2 6 6 10 11 12M136 96c-2 6-6 10-11 12" stroke={FUR_DARK} strokeWidth="2" fill="none" strokeLinecap="round" opacity="0.7" />
-          <ellipse cx="88" cy="56" rx="16" ry="7" fill="#fff" opacity="0.35" />
-          <path d="M96 46q4-4 8 0M94 50q6-3 12 0" stroke={FUR_DARK} strokeWidth="1.4" fill="none" strokeLinecap="round" opacity="0.6" />
+          <path
+            d="M100 45c29 0 47 17 48 41 0 8 4 11 3 18-3 13-24 20-51 20s-48-7-51-20c-1-7 3-10 3-18 1-24 19-41 48-41z"
+            fill={paint("coat")}
+          />
+          <path d="M91 48c1-7 6-10 11-9-2 1-3 3-3 4 4-2 8 0 9 4-4-1-7 0-9 3z" fill={paint("cream")} />
+          <ellipse cx="80" cy="60" rx="22" ry="10" fill={paint("glow")} />
 
-          {/* The muzzle: two round whisker pads. */}
-          <ellipse cx="93" cy="97" rx="9.5" ry="7.5" fill={TUMMY} />
-          <ellipse cx="107" cy="97" rx="9.5" ry="7.5" fill={TUMMY} />
-          <g fill={FUR_SHADE}>
-            <circle cx="89" cy="96" r="1" />
-            <circle cx="86" cy="99.5" r="1" />
-            <circle cx="91" cy="100.5" r="1" />
-            <circle cx="111" cy="96" r="1" />
-            <circle cx="114" cy="99.5" r="1" />
-            <circle cx="109" cy="100.5" r="1" />
-          </g>
-          <path d="M83 96l-14-3M83 100l-13 2M117 96l14-3M117 100l13 2" stroke={FUR_SHADE} strokeWidth="1.1" fill="none" strokeLinecap="round" opacity="0.7" />
+          <Cheeks y={100} gap={35} mood={mood} paint={paint} size={1.15} />
+          <PlushEyes {...EYE} size={1.14} mood={mood} paint={paint} lashes />
+          <Brows y={66} gap={23} mood={mood} color={BROW} />
 
-          <FrontEye x={EYE_L} y={EYE_Y} mood={mood} size={EYE_SIZE} />
-          <FrontEye x={EYE_R} y={EYE_Y} mood={mood} size={EYE_SIZE} />
-          {droopy && (
-            <>
-              <Lid x={EYE_L} y={EYE_Y} fur={FUR} size={EYE_SIZE} />
-              <Lid x={EYE_R} y={EYE_Y} fur={FUR} size={EYE_SIZE} />
-            </>
-          )}
+          <Both>
+            <ellipse cx="92" cy="104" rx="11.5" ry="9" fill={paint("cream")} />
+          </Both>
+          <PlushMouth y={101} mood={mood} paint={paint} color={MOUTH} width={8} teeth="buck" />
+          <path d="M94.5 95.500c0-3 11-3 11 0 0 3-3.5 5.5-5.5 5.500s-5.5-2.5-5.5-5.500z" fill={paint("pink")} />
+          <ellipse cx="98" cy="95.2" rx="2.2" ry="1" fill="#fff" opacity="0.8" />
+          <Both>
+            <path d="M80 103q-13-3-25 0M81 107.500q-11 1-21 6" stroke="#cfb3a1" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+          </Both>
+
+          {mood === "sad" && <Tear x={71} y={94} />}
           {mood === "vacation" && !worn.face && (
-            <g transform={`translate(100 ${EYE_Y}) scale(1.35)`}>
-              <Shades x={0} y={0} width={38} />
+            <g transform={placed(ANCHORS.face)}>
+              <AccessoryShape id="sunglasses" />
             </g>
           )}
-
-          <g fill={mood === "sick" ? SICK_BLUSH : BLUSH} opacity={mood === "gone" ? 0 : 0.5}>
-            <ellipse cx="72" cy="93" rx="7" ry="4.2" />
-            <ellipse cx="128" cy="93" rx="7" ry="4.2" />
-          </g>
-
-          <BunnyMouth mood={mood} />
-          <g className="pet-nose" style={origin(100, 92)}>
-            <path d="M95 89.5c2-2 8-2 10 0 1 1.4-2.6 4.6-5 5.2-2.4-.6-6-3.8-5-5.2z" fill={NOSE} />
-            <ellipse cx="98.6" cy="90" rx="1.6" ry="0.9" fill="#fff" opacity="0.7" />
-          </g>
-
           <Wear slot="face" worn={worn} at={ANCHORS.face} />
-          <Wear slot="hat" worn={worn} at={ANCHORS.hat} />
+          <Wear slot="hat" worn={worn} at={worn.hat === "micHeadset" ? ANCHORS.headset : ANCHORS.hat} />
         </g>
 
-        {mood === "asleep" && <Zzz x={140} y={56} />}
-        {mood === "gone" && <VetSign x={100} y={5} />}
-        {mood === "sad" && <Tear x={EYE_L + 3} y={EYE_Y + 8} />}
-        {mood === "hungry" && <Rumble x={91} y={140} color={MOUTH} />}
+        {mood === "asleep" && <Zzz x={150} y={38} />}
+        {mood === "gone" && <VetSign x={100} y={24} />}
         {mood === "happy" && <Sparkles points={SPARKLES} />}
       </g>
     </>
   );
-}
-
-/** A front paw, with two little toe lines. */
-function Paw({ x }: { x: number }) {
-  return (
-    <g>
-      <ellipse cx={x} cy="160" rx="8.5" ry="10" fill={FUR} />
-      <path d={`M${x - 2.5} ${166}v3M${x + 2.5} ${166}v3`} stroke={FUR_DARK} strokeWidth="1.4" strokeLinecap="round" />
-    </g>
-  );
-}
-
-/** A big hind foot, sole to the front, with a pad and three toe beans. */
-function Foot({ x, tilt }: { x: number; tilt: number }) {
-  return (
-    <g transform={`rotate(${tilt} ${x} 167)`}>
-      <ellipse cx={x} cy="167" rx="16" ry="10.5" fill={FUR} />
-      <ellipse cx={x} cy="170" rx="13" ry="6.5" fill={TUMMY} opacity="0.7" />
-      <ellipse cx={x} cy="170.5" rx="6.5" ry="4.4" fill={PINK} />
-      <circle cx={x - 7} cy="164.2" r="2.3" fill={PINK} />
-      <circle cx={x} cy="162.4" r="2.4" fill={PINK} />
-      <circle cx={x + 7} cy="164.2" r="2.3" fill={PINK} />
-    </g>
-  );
-}
-
-function BunnyMouth({ mood }: { mood: Mood }) {
-  const teeth = (
-    <g>
-      <rect x="97" y="97.4" width="2.9" height="4.2" rx="0.8" fill="#fff" stroke="#e5d9cf" strokeWidth="0.6" />
-      <rect x="100.1" y="97.4" width="2.9" height="4.2" rx="0.8" fill="#fff" stroke="#e5d9cf" strokeWidth="0.6" />
-    </g>
-  );
-  const stroke = { stroke: MOUTH, strokeWidth: 1.8, fill: "none", strokeLinecap: "round" as const };
-  switch (mood) {
-    case "happy":
-      return (
-        <g>
-          <path d="M100 94v2" {...stroke} />
-          <path d="M91 97.5q9 13 18 0z" fill="#7a2e3a" />
-          <ellipse cx="100" cy="104" rx="4.4" ry="2.4" fill="#f28b9b" />
-          {teeth}
-        </g>
-      );
-    case "hungry":
-      return (
-        <g>
-          <path d="M100 94v2.4" {...stroke} />
-          <ellipse cx="100" cy="102" rx="4.2" ry="5" fill="#7a2e3a" />
-          {teeth}
-        </g>
-      );
-    case "sad":
-      return (
-        <g>
-          <path d="M100 94v3" {...stroke} />
-          <path d="M93 103q7-6 14 0" {...stroke} />
-        </g>
-      );
-    case "sick":
-      return (
-        <g>
-          <path d="M100 94v3" {...stroke} />
-          <path d="M93 102.5q3.5-3 7-.5t7-.5" {...stroke} />
-          <Thermometer x={104} y={101.6} />
-        </g>
-      );
-    case "gone":
-      return (
-        <g>
-          <path d="M100 94v3" {...stroke} />
-          <path d="M95 100h10" {...stroke} />
-        </g>
-      );
-    default:
-      return (
-        <g>
-          <path d="M100 94v2.6M92.5 96.8q3.8 3.6 7.5 0q3.7 3.6 7.5 0" {...stroke} />
-          {teeth}
-        </g>
-      );
-  }
 }

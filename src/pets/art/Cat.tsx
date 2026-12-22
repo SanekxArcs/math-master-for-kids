@@ -1,77 +1,56 @@
-import type { Mood } from "@/engine";
-import {
-  BLUSH,
-  FrontEye,
-  VetSign,
-  Lid,
-  MudSplats,
-  Rumble,
-  SICK_BLUSH,
-  Shades,
-  Sparkles,
-  Tear,
-  Thermometer,
-  Wear,
-  Zzz,
-  origin,
-  type Anchor,
-  type SpeciesArtProps,
-} from "./parts";
+import { AccessoryShape } from "./accessories";
+import { MudSplats, Rumble, Sparkles, Tear, VetSign, Wear, Zzz, origin, placed, type Anchor, type SpeciesArtProps } from "./parts";
+import { Both, Brows, Cheeks, GroundShadow, Paw, PlushEyes, PlushMouth, PlushPaints, usePaint, type Tone } from "./plush";
 
-/**
- * The cat: an orange tabby sitting up and facing us, chibi-style, with a big
- * round head, a white muzzle and bib, and a long striped tail curling up
- * beside it.
- */
+/** The cat: a ginger tabby kitten with green eyes, a fluffy bib and a ringed tail. */
 
-const FUR = "#f4a04a";
-const FUR_DARK = "#dc8431";
-const STRIPE = "#c4631c";
-const CREAM = "#fff5e6";
-const PINK = "#f6a3b3";
-const NOSE = "#ef8a9e";
-const MOUTH = "#8a4527";
-const WHISKER = "#b98a6a";
+const TONES: Record<string, Tone> = {
+  coat: ["#ffc97e", "#f79a3e", "#d86a1f"],
+  cream: ["#ffffff", "#fff1dc", "#f0cfa6"],
+  pink: ["#ffc6cf", "#f798ab", "#d86a86"],
+};
+const IRIS: Tone = ["#c9f26b", "#5cb342", "#1f5a34"];
+const STRIPE = "#bf5315";
+const MOUTH = "#7a3a22";
 
-/** The eyes, left and right, and how big they are drawn. */
-const EYE_L = 84;
-const EYE_R = 116;
-const EYE_Y = 70;
-const EYE_SIZE = 1.3;
+const EYE = { y: 76, gap: 23 };
 
-const ANCHORS: Record<"hat" | "face" | "neck" | "wings" | "capeL" | "capeR", Anchor> = {
-  hat: { x: 100, y: 42, scale: 0.95 },
-  face: { x: 100, y: 70, scale: 16 / 11 },
-  neck: { x: 100, y: 110, scale: 1.02 },
-  wings: { x: 100, y: 112, scale: 1.55 },
+const ANCHORS: Record<"hat" | "headset" | "face" | "neck" | "wings" | "capeL" | "capeR", Anchor> = {
+  hat: { x: 100, y: 37, scale: 1.05 },
+  // The headset hugs the sides of the big head, so the boom reaches the mouth.
+  headset: { x: 100, y: 52, scale: 1.66 },
+  face: { x: 100, y: EYE.y, scale: EYE.gap / 11 },
+  neck: { x: 100, y: 118, scale: 1.12 },
+  wings: { x: 100, y: 118, scale: 1.6 },
   // The cape is drawn side-on, hanging off one shoulder; from the front it
   // shows on both sides, so it goes on twice, once mirrored.
-  capeL: { x: 88, y: 106, rotate: 4, scale: 1.25 },
-  capeR: { x: 112, y: 106, rotate: -4, scale: 1.25, flip: true },
+  capeL: { x: 88, y: 112, rotate: 6, scale: 1.4 },
+  capeR: { x: 112, y: 112, rotate: -6, scale: 1.4, flip: true },
 };
 
 const MUD_SPOTS = [
-  "M66 140c4-5 11-3 11 3s-7 8-10 6-5-5-1-9z",
-  "M124 128c3-4 10-3 10 2s-5 7-8 6-5-4-2-8z",
-  "M96 124c3-3 8-2 8 2s-4 5-7 4-3-3-1-6z",
-  "M128 158c3-3 9-2 9 2s-4 6-7 5-4-4-2-7z",
+  "M64 142c4-5 11-3 11 3s-7 8-10 6-5-5-1-9z",
+  "M124 130c3-4 10-3 10 2s-5 7-8 6-5-4-2-8z",
+  "M94 128c3-3 9-2 9 2s-4 6-8 5-4-4-1-7z",
+  "M128 156c3-3 9-2 9 2s-4 6-7 5-4-4-2-7z",
 ];
 
 const SPARKLES = [
-  [34, 54, 0],
-  [168, 34, 0.6],
-  [38, 144, 1.2],
+  [26, 52, 0],
+  [176, 34, 0.6],
+  [28, 138, 1.2],
 ] as const;
 
 export function Cat({ mood, mud, worn }: SpeciesArtProps) {
-  const droopy = mood === "sad" || mood === "sick";
+  const { id, paint } = usePaint();
   const back = worn.back;
 
   return (
     <>
-      <ellipse className="pet-shadow" style={origin(100, 182)} cx="100" cy="182" rx="54" ry="7" fill="#000" opacity="0.14" />
+      <PlushPaints id={id} tones={TONES} iris={IRIS} />
+      <GroundShadow paint={paint} />
 
-      <g className="pet-bob" style={origin(100, 176)}>
+      <g className="pet-bob" style={origin(100, 178)}>
         {/* Wings and cape sit behind the body, poking out on either side. */}
         {back === "wings" && <Wear slot="back" worn={worn} at={ANCHORS.wings} />}
         {back === "cape" && (
@@ -81,184 +60,107 @@ export function Cat({ mood, mud, worn }: SpeciesArtProps) {
           </>
         )}
 
-        {/* A long tail curling up beside the body, ringed with stripes. */}
-        <g className="pet-tail" style={origin(128, 168)}>
-          <path
-            d="M122 170c22 4 42-2 46-22 3-16-6-30-18-32-9-1-14 6-10 12"
-            stroke={FUR}
-            strokeWidth="13"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <path
-            d="M122 170c22 4 42-2 46-22 3-16-6-30-18-32-9-1-14 6-10 12"
-            stroke={STRIPE}
-            strokeWidth="13"
-            fill="none"
-            strokeDasharray="5 10"
-            strokeDashoffset="-12"
-            opacity="0.75"
-          />
-          <path d="M158 164c6-4 10-10 11-18" stroke="#fff" strokeWidth="2.5" fill="none" opacity="0.2" strokeLinecap="round" />
-        </g>
-
-        {/* The back feet, tucked in and a shade darker. */}
-        <ellipse cx="68" cy="173" rx="12" ry="6" fill={FUR_DARK} />
-        <ellipse cx="132" cy="173" rx="12" ry="6" fill={FUR_DARK} />
-
-        <g className="pet-body" style={origin(100, 176)}>
-          <path d="M100 96c-26 0-40 34-40 60 0 16 16 20 40 20s40-4 40-20c0-26-14-60-40-60z" fill={FUR} />
-          {/* Haunches, bulging out at the sides where the cat sits. */}
-          <path d="M62 150c0-14 8-24 18-24 8 8 8 30 2 46-14 0-20-8-20-22z" fill={FUR_DARK} opacity="0.35" />
-          <path d="M138 150c0-14-8-24-18-24-8 8-8 30-2 46 14 0 20-8 20-22z" fill={FUR_DARK} opacity="0.35" />
-          {/* Tabby stripes down the sides. */}
-          <g stroke={STRIPE} strokeWidth="3.4" fill="none" strokeLinecap="round" opacity="0.85">
-            <path d="M68 124q7 1 10 6" />
-            <path d="M63 138q8 0 12 6" />
-            <path d="M132 124q-7 1-10 6" />
-            <path d="M137 138q-8 0-12 6" />
-            <path d="M64 154q6 0 9 5M136 154q-6 0-9 5" />
+        <g className="pet-tail" style={origin(130, 170)}>
+          <g fill="none">
+            <path d="M126 169c30 6 48-14 46-38-1-16-16-24-24-14" stroke="#d86a1f" strokeWidth="17" strokeLinecap="round" />
+            <path d="M126 168c29 5 46-14 44-37-1-14-14-22-21-13" stroke="#f79a3e" strokeWidth="13" strokeLinecap="round" />
+            <path d="M126 169c30 6 48-14 46-38-1-16-16-24-24-14" stroke={STRIPE} strokeWidth="17" strokeDasharray="6 12" strokeDashoffset="-16" opacity="0.8" />
+            <path d="M146 163c13-5 20-17 19-31" stroke="#ffd9a0" strokeWidth="3" strokeLinecap="round" opacity="0.6" />
           </g>
-          {/* The white bib down the chest. */}
-          <path d="M100 100c-14 0-20 16-18 34 2 16 8 26 18 26s16-10 18-26c2-18-4-34-18-34z" fill={CREAM} />
-          <path d="M92 116q8 4 16 0M93 126q7 3 14 0" stroke="#f1dcc0" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-          <ellipse cx="86" cy="112" rx="14" ry="5" fill="#fff" opacity="0.2" />
-          <MudSplats spots={MUD_SPOTS} count={mud} />
+          <circle cx="149" cy="118" r="8.5" fill={paint("cream")} />
         </g>
 
-        {/* Front legs and paws, with white socks and toe lines. */}
-        <FrontLeg x={85} />
-        <FrontLeg x={115} />
+        <g className="pet-body" style={origin(100, 178)}>
+          <path d="M100 100c-25 0-37 22-40 47-2 20 11 31 40 31s42-11 40-31c-3-25-15-47-40-47z" fill={paint("coat")} />
+          <Both>
+            <path d="M66 126c7 0 12 3 15 8-7 1-12 0-16-2zM62 141c6-1 11 1 14 5-6 2-11 2-15 0z" fill={STRIPE} opacity="0.85" />
+            {/* The thigh, with a paw peeping out from under it. */}
+            <path d="M58 160c-1-15 8-24 18-22 10 3 12 20 7 38-14 3-24-3-25-16z" fill={paint("coat")} />
+            <path d="M60 154c6-1 10 0 13 3-5 3-9 3-13 2z" fill={STRIPE} opacity="0.7" />
+            <Paw x={65} y={174} rx={14} ry={7} fill={paint("coat")} line="#b3551a" />
+          </Both>
+          <MudSplats spots={MUD_SPOTS} count={mud} />
+          {/* The bib, ending in tufts of fur. */}
+          <path
+            d="M100 104c-15 0-23 10-22 23 2-1 4-1 5 0-1 6 1 10 3 14 2-2 4-2 6-1 1 6 4 11 8 15 4-4 7-9 8-15 2-1 4-1 6 1 2-4 4-8 3-14 1-1 3-1 5 0 1-13-7-23-22-23z"
+            fill={paint("cream")}
+          />
+          <Both>
+            <path d="M80 142c-2 12-2 22-1 30h18c1-12 1-22-1-31-4-6-13-6-16 1z" fill={paint("coat")} />
+            <path d="M80 150c5 0 9 1 12 4-5 2-9 2-12 1z" fill={STRIPE} opacity="0.75" />
+            <Paw x={88} y={172} fill={paint("cream")} line="#dcb48b" />
+          </Both>
+          {/* The head's own shadow, which is what lifts it off the chest. */}
+          <ellipse cx="100" cy="116" rx="40" ry="13" fill={paint("shade")} />
+        </g>
 
-        {mood === "hungry" && <Rumble x={91} y={144} color={MOUTH} />}
-
+        {mood === "hungry" && <Rumble x={91} y={158} color={MOUTH} />}
         {/* The hunter's sword, slung across the chest from its strap. */}
-        {back === "hunterSword" && <Wear slot="back" worn={worn} at={{ x: 100, y: 142, scale: 0.85 }} />}
+        {back === "hunterSword" && <Wear slot="back" worn={worn} at={{ x: 100, y: 144, scale: 0.85 }} />}
         <Wear slot="neck" worn={worn} at={ANCHORS.neck} />
 
-        <g className="pet-head" style={origin(100, 104)}>
-          <g className="pet-ear" style={origin(74, 48)}>
-            <path d="M60 62c-4-16-2-32 4-42 10 4 20 12 28 22z" fill={FUR} />
-            <path d="M66 52c-2-10-1-19 2-25 6 3 12 8 16 14z" fill={PINK} />
-            <path d="M68 44l4-4M69 50l5-3" stroke={CREAM} strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+        <g className="pet-head" style={origin(100, 112)}>
+          <g className="pet-ear" style={origin(72, 46)}>
+            <Ear paint={paint} />
           </g>
-          <g className="pet-ear-alt" style={origin(126, 48)}>
-            <path d="M140 62c4-16 2-32-4-42-10 4-20 12-28 22z" fill={FUR} />
-            <path d="M134 52c2-10 1-19-2-25-6 3-12 8-16 14z" fill={PINK} />
-            <path d="M132 44l-4-4M131 50l-5-3" stroke={CREAM} strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+          <g transform="translate(200 0) scale(-1 1)">
+            <g className="pet-ear-alt" style={origin(72, 46)}>
+              <Ear paint={paint} />
+            </g>
           </g>
 
-          {/* A wide round head, with fluffy tufts at the cheeks. */}
           <path
-            d="M100 36c28 0 44 16 44 36 0 6 3 10 6 14-5 1-8 2-10 5 0 2-1 3-3 4-8 9-22 13-37 13s-29-4-37-13c-2-1-3-2-3-4-2-3-5-4-10-5 3-4 6-8 6-14 0-20 16-36 44-36z"
-            fill={FUR}
+            d="M100 31c32 0 52 18 53 45 0 6 3 11 9 15-6 1-10 3-13 7-9 14-27 20-49 20s-40-6-49-20c-3-4-7-6-13-7 6-4 9-9 9-15 1-27 21-45 53-45z"
+            fill={paint("coat")}
           />
-          <path d="M60 94c10 10 24 14 40 14s30-4 40-14" stroke={FUR_DARK} strokeWidth="3" fill="none" opacity="0.35" strokeLinecap="round" />
-          <ellipse cx="88" cy="46" rx="18" ry="6" fill="#fff" opacity="0.16" />
+          <ellipse cx="82" cy="46" rx="25" ry="11" fill={paint("glow")} opacity="0.6" />
 
-          {/* The tabby "M" on the forehead and stripes on the cheeks. */}
-          <g stroke={STRIPE} strokeWidth="3.4" fill="none" strokeLinecap="round">
-            <path d="M100 38v13" />
-            <path d="M90 40q-2 6 1 11M110 40q2 6-1 11" />
-            <path d="M58 72h9M60 80l8-1M142 72h-9M140 80l-8-1" />
-          </g>
+          {/* Tabby markings: three on the brow, two on each cheek. */}
+          <path d="M96.5 31.5h7c1.5 8 .5 15-3.5 21-4-6-5-13-3.5-21z" fill={STRIPE} />
+          <Both>
+            <path d="M81 34.5l7-2c0 7 2 12 5 17-7-2-11-8-12-15zM49 71c7-2 12-1 16 2-6 3-11 4-16 2zM49 83c6-1 10 0 13 3-5 3-9 3-13 1z" fill={STRIPE} />
+          </Both>
 
-          {/* White muzzle and chin. */}
-          <ellipse cx="91" cy="87" rx="11" ry="9" fill={CREAM} />
-          <ellipse cx="109" cy="87" rx="11" ry="9" fill={CREAM} />
-          <ellipse cx="100" cy="95" rx="9" ry="7" fill={CREAM} />
-          {/* Whisker dots. */}
-          <g fill={WHISKER}>
-            <circle cx="88" cy="86" r="0.9" />
-            <circle cx="85" cy="89" r="0.9" />
-            <circle cx="112" cy="86" r="0.9" />
-            <circle cx="115" cy="89" r="0.9" />
-          </g>
+          <Cheeks y={92} gap={35} mood={mood} paint={paint} />
+          <PlushEyes {...EYE} size={1.14} mood={mood} paint={paint} />
+          <Brows y={58} gap={24} mood={mood} color={STRIPE} />
 
-          <ellipse cx="70" cy="86" rx="6" ry="3.6" fill={mood === "sick" ? SICK_BLUSH : BLUSH} opacity={mood === "gone" ? 0 : 0.55} />
-          <ellipse cx="130" cy="86" rx="6" ry="3.6" fill={mood === "sick" ? SICK_BLUSH : BLUSH} opacity={mood === "gone" ? 0 : 0.55} />
+          <ellipse cx="100" cy="103" rx="13" ry="10" fill={paint("cream")} />
+          <Both>
+            <ellipse cx="90.5" cy="97" rx="13.5" ry="10.5" fill={paint("cream")} />
+          </Both>
+          <PlushMouth y={94} mood={mood} paint={paint} color={MOUTH} teeth="fangs" />
+          <path d="M94 87.5c0-3 12-3 12 0 0 3.5-4 6.5-6 6.5s-6-3-6-6.5z" fill={paint("pink")} />
+          <ellipse cx="98" cy="87.3" rx="2.4" ry="1.1" fill="#fff" opacity="0.75" />
+          <Both>
+            <path d="M80 95q-15-4-30-1M80 99.5q-14 1-27 7" stroke="#fff6e8" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+            <path d="M85 96.5h.1M82.5 100.5h.1M88 100.5h.1" stroke="#c98a5c" strokeWidth="2" strokeLinecap="round" />
+          </Both>
 
-          <FrontEye x={EYE_L} y={EYE_Y} mood={mood} size={EYE_SIZE} />
-          <FrontEye x={EYE_R} y={EYE_Y} mood={mood} size={EYE_SIZE} />
-          {droopy && (
-            <>
-              <Lid x={EYE_L} y={EYE_Y} fur={FUR} size={EYE_SIZE} />
-              <Lid x={EYE_R} y={EYE_Y} fur={FUR} size={EYE_SIZE} />
-            </>
-          )}
-
-          {/* A little pink nose. */}
-          <path d="M94.5 79h11c1 0 1.4 1 .8 1.8L101 85.4c-.6.6-1.4.6-2 0l-5.3-4.6c-.6-.8-.2-1.8.8-1.8z" fill={NOSE} />
-          <ellipse cx="98" cy="80.4" rx="2" ry="0.9" fill="#fff" opacity="0.6" />
-          <CatMouth mood={mood} />
-
-          {/* Whiskers, three a side. */}
-          <g stroke={WHISKER} strokeWidth="1.3" fill="none" strokeLinecap="round">
-            <path d="M80 86q-12-3-24-2M80 90q-12 0-25 3M81 94q-10 2-21 8" />
-            <path d="M120 86q12-3 24-2M120 90q12 0 25 3M119 94q10 2 21 8" />
-          </g>
-
-          {mood === "sad" && <Tear x={EYE_L - 3} y={EYE_Y + 8} />}
+          {mood === "sad" && <Tear x={70} y={86} />}
           {mood === "vacation" && !worn.face && (
-            <g transform={`translate(100 ${EYE_Y}) scale(1.5)`}>
-              <Shades x={0} y={0} width={38} />
+            <g transform={placed(ANCHORS.face)}>
+              <AccessoryShape id="sunglasses" />
             </g>
           )}
-
           <Wear slot="face" worn={worn} at={ANCHORS.face} />
-          <Wear slot="hat" worn={worn} at={ANCHORS.hat} />
+          <Wear slot="hat" worn={worn} at={worn.hat === "micHeadset" ? ANCHORS.headset : ANCHORS.hat} />
         </g>
 
-        {mood === "asleep" && <Zzz x={138} y={34} />}
-        {mood === "gone" && <VetSign x={100} y={12} />}
+        {mood === "asleep" && <Zzz x={146} y={34} />}
+        {mood === "gone" && <VetSign x={100} y={14} />}
         {mood === "happy" && <Sparkles points={SPARKLES} />}
       </g>
     </>
   );
 }
 
-function FrontLeg({ x }: { x: number }) {
+function Ear({ paint }: { paint: (name: string) => string }) {
   return (
-    <g>
-      <rect x={x - 8} y="132" width="16" height="42" rx="8" fill={FUR} />
-      <path d={`M${x - 5} 144q5 2 10 0M${x - 5} 152q5 2 10 0`} stroke={STRIPE} strokeWidth="2.4" fill="none" strokeLinecap="round" opacity="0.7" />
-      <ellipse cx={x} cy="171" rx="10.5" ry="6.5" fill={CREAM} />
-      <path d={`M${x - 3.5} 167.5v4.5M${x + 3.5} 167.5v4.5`} stroke="#e2c6a4" strokeWidth="1.4" strokeLinecap="round" />
-    </g>
+    <>
+      <path d="M53 66c-6-22-5-40 0-50 2-4 5-4 8-2 12 6 23 15 31 25z" fill={paint("coat")} />
+      <path d="M60 54c-3-13-3-23 0-30 9 5 17 11 22 17z" fill={paint("pink")} />
+      <path d="M60 50c0-8 3-13 8-16 0 3 1 5 2 7 3-2 6-2 9-1-4 3-7 6-9 10z" fill={paint("cream")} />
+    </>
   );
-}
-
-function CatMouth({ mood }: { mood: Mood }) {
-  switch (mood) {
-    case "happy":
-      return (
-        <g>
-          <path d="M100 85.5v2" stroke={MOUTH} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M91 88q9 13 18 0z" fill="#7a2e2e" />
-          <ellipse cx="100" cy="94" rx="4.4" ry="2.4" fill="#f28b9b" />
-        </g>
-      );
-    case "hungry":
-      return (
-        <g>
-          <path d="M100 85.5v2" stroke={MOUTH} strokeWidth="1.8" strokeLinecap="round" />
-          <ellipse cx="100" cy="93" rx="4" ry="4.6" fill="#7a2e2e" />
-          <ellipse cx="100" cy="95" rx="2.4" ry="1.6" fill="#f28b9b" />
-        </g>
-      );
-    case "sad":
-      return <path d="M100 85.5v3M93 94q7-6 14 0" stroke={MOUTH} strokeWidth="1.8" fill="none" strokeLinecap="round" />;
-    case "sick":
-      return (
-        <g>
-          <path d="M100 85.5v3M93 93q7-5 14 0" stroke={MOUTH} strokeWidth="1.8" fill="none" strokeLinecap="round" />
-          <Thermometer x={105} y={92} />
-        </g>
-      );
-    case "gone":
-      return <path d="M100 85.5v3M94 91h12" stroke={MOUTH} strokeWidth="1.8" fill="none" strokeLinecap="round" />;
-    default:
-      // The little "w" of a cat's mouth.
-      return <path d="M100 85.5v2.5M100 88q-3 4-7 1.5M100 88q3 4 7 1.5" stroke={MOUTH} strokeWidth="1.8" fill="none" strokeLinecap="round" />;
-  }
 }

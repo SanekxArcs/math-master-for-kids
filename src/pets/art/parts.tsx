@@ -42,11 +42,8 @@ export function origin(x: number, y: number): CSSProperties {
   return { transformOrigin: `${x}px ${y}px` };
 }
 
-export const EYE = "#2a1810";
 export const MUD = "#6b4423";
 export const TEAR = "#60a5fa";
-export const BLUSH = "#f08a7e";
-export const SICK_BLUSH = "#9bd49b";
 
 export function placed(at: Anchor): string {
   const flip = at.flip ? " scale(-1 1)" : "";
@@ -147,58 +144,6 @@ export function Thermometer({ x, y, flip = false }: { x: number; y: number; flip
     <g transform={`translate(${x} ${y})${flip ? " scale(-1 1)" : ""}`}>
       <rect x="0" y="-1.8" width="15" height="3.6" rx="1.8" fill="#fff" stroke="#cbd5e1" strokeWidth="0.8" />
       <circle cx="15" cy="0" r="2.6" fill="#ef4444" />
-    </g>
-  );
-}
-
-/**
- * A front-facing eye in every mood: open with a shine, happy arcs, closed and
- * content asleep, soft and shut when gone. Blinks on its own when open.
- */
-export function FrontEye({ x, y, mood, size = 1 }: { x: number; y: number; mood: Mood; size?: number }) {
-  const w = 5 * size;
-  if (mood === "asleep") {
-    return (
-      <path d={`M${x - w} ${y}q${w} ${w} ${w * 2} 0`} stroke={EYE} strokeWidth="2.6" fill="none" strokeLinecap="round" />
-    );
-  }
-  if (mood === "happy") {
-    return (
-      <path d={`M${x - w} ${y + 1}q${w} ${-w * 1.4} ${w * 2} 0`} stroke={EYE} strokeWidth="2.8" fill="none" strokeLinecap="round" />
-    );
-  }
-  if (mood === "gone") {
-    return (
-      <path d={`M${x - w} ${y - 1}q${w} ${w} ${w * 2} 0`} stroke={EYE} strokeWidth="2.6" fill="none" strokeLinecap="round" />
-    );
-  }
-  return (
-    <g className="pet-eye" style={origin(x, y)}>
-      <ellipse cx={x} cy={y} rx={5 * size} ry={6.2 * size} fill={EYE} />
-      <circle cx={x + 1.8 * size} cy={y - 2.6 * size} r={2 * size} fill="#fff" />
-      <circle cx={x - 1.6 * size} cy={y + 2.4 * size} r={0.9 * size} fill="#fff" opacity="0.8" />
-    </g>
-  );
-}
-
-/**
- * Heavy lids for a sad or poorly pet, painted in the fur colour over the top
- * of an open eye.
- */
-export function Lid({ x, y, fur, size = 1 }: { x: number; y: number; fur: string; size?: number }) {
-  const w = 6.4 * size;
-  return <path d={`M${x - w} ${y - 7 * size}h${w * 2}v${6 * size}c${-w * 0.7}-${2.6 * size} ${-w * 1.3}-${2.6 * size} ${-w * 2} 0z`} fill={fur} />;
-}
-
-/** Holiday shades, for a pet not already wearing glasses. */
-export function Shades({ x, y, width = 34 }: { x: number; y: number; width?: number }) {
-  const half = width / 2;
-  return (
-    <g>
-      <rect x={x - half} y={y - 5} width={half - 2} height="10" rx="4" fill="#1f2937" />
-      <rect x={x + 2} y={y - 5} width={half - 2} height="10" rx="4" fill="#1f2937" />
-      <path d={`M${x - 2} ${y - 2}h4`} stroke="#1f2937" strokeWidth="2" />
-      <path d={`M${x - half + 3} ${y - 2}l4 0M${x + 5} ${y - 2}l4 0`} stroke="#fff" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
     </g>
   );
 }
