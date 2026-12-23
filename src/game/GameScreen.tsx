@@ -117,7 +117,13 @@ export function GameScreen({
   );
 
   const onAttempt = useCallback(
-    (records: AttemptRecord[]) => onRecord?.(records),
+    (records: AttemptRecord[]) => {
+      // A timeout has no given value, so it is not an answer.
+      for (const r of records) {
+        if (r.given !== null) window.KidMode?.answer(r.isCorrect);
+      }
+      onRecord?.(records);
+    },
     [onRecord],
   );
 
