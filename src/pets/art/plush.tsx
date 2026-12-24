@@ -1,5 +1,6 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Mood } from "@/engine";
+import { ToneGradients, usePaint, type Paint, type Tone } from "./paint";
 import { Thermometer, origin } from "./parts";
 
 /**
@@ -12,28 +13,12 @@ import { Thermometer, origin } from "./parts";
  * redrawn on every frame of an animation, and an old tablet cannot afford it.
  */
 
-/** Light, middle and shaded tones of one material. */
-export type Tone = readonly [light: string, base: string, dark: string];
-
-export type Paint = (name: string) => string;
-
-/** Names gradients per drawing, so an avatar and a scene can share a page. */
-export function usePaint(): { id: (name: string) => string; paint: Paint } {
-  const uid = useId();
-  const id = (name: string) => `pet-${uid}-${name}`;
-  return { id, paint: (name) => `url(#${id(name)})` };
-}
+export { usePaint, type Paint, type Tone };
 
 export function PlushPaints({ id, tones, iris }: { id: (name: string) => string; tones: Record<string, Tone>; iris: Tone }) {
   return (
     <defs>
-      {Object.entries(tones).map(([name, [light, base, dark]]) => (
-        <radialGradient key={name} id={id(name)} cx="0.36" cy="0.2" r="0.92">
-          <stop stopColor={light} />
-          <stop offset="0.48" stopColor={base} />
-          <stop offset="1" stopColor={dark} />
-        </radialGradient>
-      ))}
+      <ToneGradients id={id} tones={tones} />
       <linearGradient id={id("iris")} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0.1" stopColor={iris[2]} />
         <stop offset="0.55" stopColor={iris[1]} />

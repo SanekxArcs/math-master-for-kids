@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Mood, Slot, Worn } from "@/engine";
-import { AccessoryShape } from "./accessories";
+import { AccessoryShape, type Layer } from "./accessories";
 
 /**
  * The pieces every species is drawn from, and the contract between them.
@@ -32,10 +32,12 @@ export interface Anchor {
   y: number;
   rotate?: number;
   scale?: number;
-  /** Side-on face: glasses draw as one lens rather than a pair. */
-  profile?: boolean;
-  /** Mirror the drawing, for a pet facing the other way. */
-  flip?: boolean;
+  /**
+   * How far the part that adjusts has to reach, in the drawing's own units:
+   * out to the side of the head for the arms of glasses, down to the mouth for
+   * the headset's microphone.
+   */
+  reach?: number;
 }
 
 export function origin(x: number, y: number): CSSProperties {
@@ -46,17 +48,19 @@ export const MUD = "#6b4423";
 export const TEAR = "#60a5fa";
 
 export function placed(at: Anchor): string {
-  const flip = at.flip ? " scale(-1 1)" : "";
-  return `translate(${at.x} ${at.y}) rotate(${at.rotate ?? 0}) scale(${at.scale ?? 1})${flip}`;
+  return `translate(${at.x} ${at.y}) rotate(${at.rotate ?? 0}) scale(${at.scale ?? 1})`;
 }
 
-/** An accessory from the wardrobe, if one is worn in this slot. */
-export function Wear({ slot, worn, at }: { slot: Exclude<Slot, "home">; worn: Worn; at: Anchor }) {
+/**
+ * One layer of an accessory from the wardrobe, if one is worn in this slot.
+ * What sits behind the pet, or behind a horn, is a layer of its own.
+ */
+export function Wear({ slot, worn, at, layer = "front" }: { slot: Exclude<Slot, "home">; worn: Worn; at: Anchor; layer?: Layer }) {
   const id = worn[slot];
   if (!id) return null;
   return (
-    <g transform={placed(at)} data-worn={id}>
-      <AccessoryShape id={id} profile={at.profile} />
+    <g transform={placed(at)} data-worn={id} data-layer={layer}>
+      <AccessoryShape id={id} layer={layer} reach={at.reach} />
     </g>
   );
 }

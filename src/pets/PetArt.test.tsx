@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { SPECIES_ORDER, accessoriesFor } from "@/engine";
+import { ACCESSORIES, SPECIES_ORDER, accessoriesFor } from "@/engine";
 import { PetArt } from "./PetArt";
+import { AccessoryPreview } from "./art/accessories";
+import { ACCESSORY_NAME } from "./names";
+import { ScenePreview } from "./Scene";
 
 describe("PetArt", () => {
   it.each(SPECIES_ORDER)("draws the %s, not an emoji", (species) => {
@@ -57,12 +60,42 @@ describe("PetArt", () => {
     for (const item of accessoriesFor(species).filter((each) => each.slot !== "home")) {
       const art = render(<PetArt species={species} worn={{ [item.slot]: item.id }} />).container;
       expect(art.querySelector(`[data-worn="${item.id}"]`), item.id).not.toBeNull();
+      // Worn and actually drawn, not an empty group.
+      expect(art.querySelector(`[data-worn="${item.id}"] :is(path, circle, ellipse, rect)`), item.id).not.toBeNull();
     }
   });
 
   it("shows only what is worn", () => {
     const art = render(<PetArt species="cat" worn={{ hat: "crown" }} />).container;
-    expect(art.querySelectorAll("[data-worn]")).toHaveLength(1);
+    const worn = Array.from(art.querySelectorAll("[data-worn]")).map((part) => part.getAttribute("data-worn"));
+    expect(new Set(worn)).toEqual(new Set(["crown"]));
+  });
+
+  it("names every accessory and draws it for its shop tile", () => {
+    for (const item of ACCESSORIES) {
+      expect(ACCESSORY_NAME[item.id], item.id).toBeDefined();
+      if (item.slot === "home") continue;
+      const tile = render(<AccessoryPreview id={item.id} slot={item.slot} />).container;
+      expect(tile.querySelector("path, circle, ellipse, rect"), item.id).not.toBeNull();
+    }
+  });
+
+  it("draws a place of its own for every home, never falling back to the meadow", () => {
+    const place = (home: string) => {
+      const art = render(<ScenePreview home={home} />).container;
+      // Gradient ids differ on every render; the shapes are what counts.
+      return Array.from(art.querySelectorAll("path")).map((part) => part.getAttribute("d")).join();
+    };
+    const homes = ACCESSORIES.filter((item) => item.slot === "home").map((item) => place(item.id));
+    expect(new Set([place("meadow"), ...homes]).size).toBe(homes.length + 1);
+  });
+
+  it("leaves a unicorn its horn whatever is on its head", () => {
+    const horn = 'path[d^="M120 35L129 1"]';
+    for (const item of accessoriesFor("unicorn").filter((each) => each.slot === "hat")) {
+      const art = render(<PetArt species="unicorn" worn={{ hat: item.id }} />).container;
+      expect(art.querySelectorAll(horn), item.id).toHaveLength(1);
+    }
   });
 
   it("marks what is being done to the pet, and bubbles a bath", () => {

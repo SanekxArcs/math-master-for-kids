@@ -1,4 +1,4 @@
-import { AccessoryShape } from "./accessories";
+import { AccessoryShape, HATS_WORN_ASIDE, OPEN_HATS } from "./accessories";
 import { MudSplats, Rumble, Sparkles, Tear, VetSign, Wear, Zzz, origin, placed, type Anchor, type SpeciesArtProps } from "./parts";
 import { Both, Brows, Cheeks, GroundShadow, PlushEyes, PlushMouth, PlushPaints, usePaint, type Paint, type Tone } from "./plush";
 
@@ -55,16 +55,16 @@ const UNICORN: Look = {
 const FACE = 128;
 const EYE = { x: FACE, y: 70, gap: 21 };
 
-const ANCHORS: Record<"hat" | "headset" | "face" | "neck" | "saddle" | "cape" | "wings" | "sword", Anchor> = {
-  hat: { x: FACE, y: 33, scale: 0.98 },
-  // The headset hugs the sides of the big head, so the boom reaches the mouth.
-  headset: { x: FACE, y: 52, scale: 1.3 },
-  face: { x: FACE, y: EYE.y, scale: EYE.gap / 11 },
-  neck: { x: 127, y: 126, scale: 0.98 },
-  saddle: { x: 74, y: 108, scale: 0.92 },
-  cape: { x: 96, y: 112, rotate: -4, scale: 1.12 },
-  wings: { x: 86, y: 116, scale: 1.55 },
-  sword: { x: 74, y: 112, rotate: 42, scale: 0.95 },
+const ANCHORS: Record<"hat" | "hatAside" | "headset" | "face" | "neck" | "back" | "wings", Anchor> = {
+  hat: { x: FACE, y: 37, scale: 0.92 },
+  hatAside: { x: FACE + 23, y: 40, rotate: 24, scale: 0.74 },
+  // The cups cover the sides of the head, clear of the eyes.
+  headset: { x: FACE, y: 66, scale: 1.52, reach: 20 },
+  face: { x: FACE, y: EYE.y, scale: EYE.gap / 11, reach: 20 },
+  neck: { x: 126, y: 124, scale: 0.88 },
+  // Side-on: the top of the back, just behind the mane.
+  back: { x: 74, y: 105 },
+  wings: { x: 88, y: 112 },
 };
 
 const MUD_SPOTS = [
@@ -96,7 +96,12 @@ export function Unicorn(props: SpeciesArtProps) {
 
 function Foal({ mood, mud, worn, look, horned = false }: SpeciesArtProps & { look: Look; horned?: boolean }) {
   const { id, paint } = usePaint();
-  const back = worn.back;
+  const winged = worn.back === "wings" || worn.back === "dragonWings";
+  const back = winged ? ANCHORS.wings : ANCHORS.back;
+  const aside = horned && worn.hat !== undefined && HATS_WORN_ASIDE.has(worn.hat);
+  const hat = aside ? ANCHORS.hatAside : worn.hat === "micHeadset" ? ANCHORS.headset : ANCHORS.hat;
+  // The horn stands up inside a crown, and pokes out of the top of a closed hat.
+  const lift = worn.hat === "crown" ? 9 : worn.hat !== undefined && !OPEN_HATS.has(worn.hat) ? 15 : 0;
 
   return (
     <>
@@ -104,7 +109,7 @@ function Foal({ mood, mud, worn, look, horned = false }: SpeciesArtProps & { loo
       <GroundShadow paint={paint} x={98} rx={72} />
 
       <g className="pet-bob" style={origin(98, 178)}>
-        {back === "wings" && <Wear slot="back" worn={worn} at={ANCHORS.wings} />}
+        <Wear slot="back" layer="sideBehind" worn={worn} at={back} />
 
         <g className="pet-tail" style={origin(48, 116)}>
           <path d="M56 112c-20-15-41-2-39 23 1 16-5 24-12 28 9 7 24 5 32-6 9-13 2-24 19-32z" fill={paint("mane")} />
@@ -128,13 +133,14 @@ function Foal({ mood, mud, worn, look, horned = false }: SpeciesArtProps & { loo
             </g>
           )}
           <MudSplats spots={MUD_SPOTS} count={mud} />
-          {back === "saddle" && <Wear slot="back" worn={worn} at={ANCHORS.saddle} />}
-          {back === "cape" && <Wear slot="back" worn={worn} at={ANCHORS.cape} />}
-          {back === "hunterSword" && <Wear slot="back" worn={worn} at={ANCHORS.sword} />}
           <ellipse cx={FACE} cy="122" rx="34" ry="14" fill={paint("shade")} />
         </g>
 
         <Leg x={50} paint={paint} coat="coat" sock />
+        {/* Over the back and the near flank, breathing with the body under it. */}
+        <g className="pet-body" style={origin(96, 176)}>
+          <Wear slot="back" layer="side" worn={worn} at={back} />
+        </g>
         <g className="horse-foreleg" style={origin(134, 142)}>
           <Leg x={126} paint={paint} coat="coat" sock />
         </g>
@@ -189,13 +195,14 @@ function Foal({ mood, mud, worn, look, horned = false }: SpeciesArtProps & { loo
           {mood === "sad" && <Tear x={101} y={80} />}
           {mood === "vacation" && !worn.face && (
             <g transform={placed(ANCHORS.face)}>
-              <AccessoryShape id="sunglasses" />
+              <AccessoryShape id="sunglasses" reach={ANCHORS.face.reach} />
             </g>
           )}
           <Wear slot="face" worn={worn} at={ANCHORS.face} />
-          <Wear slot="hat" worn={worn} at={worn.hat === "micHeadset" ? ANCHORS.headset : ANCHORS.hat} />
-          {/* The horn goes through whatever hat is on: it is a unicorn first. */}
-          {horned && <Horn />}
+          <Wear slot="hat" layer="behind" worn={worn} at={hat} />
+          {horned && !aside && <g transform={lift ? `translate(0 ${-lift})` : undefined}><Horn /></g>}
+          <Wear slot="hat" worn={worn} at={hat} />
+          {aside && <Horn />}
         </g>
 
         {mood === "asleep" && <Zzz x={176} y={62} />}

@@ -15,17 +15,13 @@ const MOUTH = "#7a3a22";
 
 const EYE = { y: 76, gap: 23 };
 
-const ANCHORS: Record<"hat" | "headset" | "face" | "neck" | "wings" | "capeL" | "capeR", Anchor> = {
-  hat: { x: 100, y: 37, scale: 1.05 },
-  // The headset hugs the sides of the big head, so the boom reaches the mouth.
-  headset: { x: 100, y: 52, scale: 1.66 },
-  face: { x: 100, y: EYE.y, scale: EYE.gap / 11 },
-  neck: { x: 100, y: 118, scale: 1.12 },
-  wings: { x: 100, y: 118, scale: 1.6 },
-  // The cape is drawn side-on, hanging off one shoulder; from the front it
-  // shows on both sides, so it goes on twice, once mirrored.
-  capeL: { x: 88, y: 112, rotate: 6, scale: 1.4 },
-  capeR: { x: 112, y: 112, rotate: -6, scale: 1.4, flip: true },
+const ANCHORS: Record<"hat" | "headset" | "face" | "neck" | "back", Anchor> = {
+  hat: { x: 100, y: 42 },
+  // The cups cover the sides of the big head, clear of the eyes.
+  headset: { x: 100, y: 73, scale: 2.02, reach: 14 },
+  face: { x: 100, y: EYE.y, scale: EYE.gap / 11, reach: 24.5 },
+  neck: { x: 100, y: 113 },
+  back: { x: 100, y: 112 },
 };
 
 const MUD_SPOTS = [
@@ -43,7 +39,6 @@ const SPARKLES = [
 
 export function Cat({ mood, mud, worn }: SpeciesArtProps) {
   const { id, paint } = usePaint();
-  const back = worn.back;
 
   return (
     <>
@@ -51,14 +46,8 @@ export function Cat({ mood, mud, worn }: SpeciesArtProps) {
       <GroundShadow paint={paint} />
 
       <g className="pet-bob" style={origin(100, 178)}>
-        {/* Wings and cape sit behind the body, poking out on either side. */}
-        {back === "wings" && <Wear slot="back" worn={worn} at={ANCHORS.wings} />}
-        {back === "cape" && (
-          <>
-            <Wear slot="back" worn={worn} at={ANCHORS.capeL} />
-            <Wear slot="back" worn={worn} at={ANCHORS.capeR} />
-          </>
-        )}
+        {/* Wings, a cape or a bag, seen past the pet on both sides. */}
+        <Wear slot="back" layer="behind" worn={worn} at={ANCHORS.back} />
 
         <g className="pet-tail" style={origin(130, 170)}>
           <g fill="none">
@@ -95,8 +84,7 @@ export function Cat({ mood, mud, worn }: SpeciesArtProps) {
         </g>
 
         {mood === "hungry" && <Rumble x={91} y={158} color={MOUTH} />}
-        {/* The hunter's sword, slung across the chest from its strap. */}
-        {back === "hunterSword" && <Wear slot="back" worn={worn} at={{ x: 100, y: 144, scale: 0.85 }} />}
+        <Wear slot="back" worn={worn} at={ANCHORS.back} />
         <Wear slot="neck" worn={worn} at={ANCHORS.neck} />
 
         <g className="pet-head" style={origin(100, 112)}>
@@ -140,10 +128,11 @@ export function Cat({ mood, mud, worn }: SpeciesArtProps) {
           {mood === "sad" && <Tear x={70} y={86} />}
           {mood === "vacation" && !worn.face && (
             <g transform={placed(ANCHORS.face)}>
-              <AccessoryShape id="sunglasses" />
+              <AccessoryShape id="sunglasses" reach={ANCHORS.face.reach} />
             </g>
           )}
           <Wear slot="face" worn={worn} at={ANCHORS.face} />
+          <Wear slot="hat" layer="behind" worn={worn} at={ANCHORS.hat} />
           <Wear slot="hat" worn={worn} at={worn.hat === "micHeadset" ? ANCHORS.headset : ANCHORS.hat} />
         </g>
 

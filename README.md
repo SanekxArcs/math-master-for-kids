@@ -31,7 +31,7 @@
 1. **Answer.** Tap the right tile, or type it on a numpad in expert mode. Correct answers in a row raise a combo multiplier, wrong ones cost points: a little on easy, more on expert. After a mistake the right answer stays on screen until the child taps it, and the same sum comes back a few questions later. Running out of time costs nothing.
 2. **Reach the goal.** Each of the 20 levels has a points goal that grows. Fall to minus 25% of the goal and the same level starts again. Levels already won are never lost.
 3. **Get paid.** Winning a level pays coins. Ten right answers a day pay a daily bonus that grows with the streak, whether or not a level was won.
-4. **Spend.** Coins buy food, care and toys for a pet, and clothes from a 31-item wardrobe. Pets get hungry, dirty and sad over time, and can get sick. A pet left alone for too long stays with the vet until the child brings it home.
+4. **Spend.** Coins buy food, care and toys for a pet, and clothes from a 38-item wardrobe. Pets get hungry, dirty and sad over time, and can get sick. A pet left alone for too long stays with the vet until the child brings it home.
 5. **Prestige.** Trade completed levels once for a permanent coin multiplier and start again faster.
 
 Nothing in the game is random for its own sake. Wrong answer choices stay close to the real one, and the next question leans toward facts the child keeps missing.

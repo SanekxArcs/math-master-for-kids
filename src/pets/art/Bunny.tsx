@@ -1,4 +1,4 @@
-import { AccessoryShape } from "./accessories";
+import { AccessoryShape, OPEN_HATS } from "./accessories";
 import { MudSplats, Rumble, Sparkles, Tear, VetSign, Wear, Zzz, origin, placed, type Anchor, type SpeciesArtProps } from "./parts";
 import { Both, Brows, Cheeks, GroundShadow, PlushEyes, PlushMouth, PlushPaints, usePaint, type Tone } from "./plush";
 
@@ -18,14 +18,13 @@ const MOUTH = "#8a4a58";
 
 const EYE = { y: 84, gap: 22 };
 
-const ANCHORS: Record<"hat" | "headset" | "face" | "neck" | "wings" | "cape", Anchor> = {
-  hat: { x: 100, y: 48, scale: 1 },
-  // The headset hugs the sides of the big head, so the boom reaches the mouth.
-  headset: { x: 100, y: 64, scale: 1.55 },
-  face: { x: 100, y: EYE.y, scale: EYE.gap / 11 },
-  neck: { x: 100, y: 125, scale: 1.08 },
-  wings: { x: 100, y: 128, scale: 1.55 },
-  cape: { x: 86, y: 118, rotate: 6, scale: 1.4 },
+const ANCHORS: Record<"hat" | "headset" | "face" | "neck" | "back", Anchor> = {
+  hat: { x: 100, y: 56, scale: 0.94 },
+  // The cups cover the sides of the big head, clear of the eyes.
+  headset: { x: 100, y: 84, scale: 1.86, reach: 13.5 },
+  face: { x: 100, y: EYE.y, scale: EYE.gap / 11, reach: 23.5 },
+  neck: { x: 100, y: 123 },
+  back: { x: 100, y: 120, scale: 0.94 },
 };
 
 const MUD_SPOTS = [
@@ -44,7 +43,9 @@ const SPARKLES = [
 export function Bunny({ mood, mud, worn }: SpeciesArtProps) {
   const { id, paint } = usePaint();
   const droopy = mood === "sad" || mood === "sick";
-  const back = worn.back;
+  // A hat with a crown to it parts the ears, or it would hide them both.
+  const parted = worn.hat !== undefined && !OPEN_HATS.has(worn.hat);
+  const lean = droopy ? [-48, 34] : parted ? [-20, 16] : null;
 
   return (
     <>
@@ -52,14 +53,8 @@ export function Bunny({ mood, mud, worn }: SpeciesArtProps) {
       <GroundShadow paint={paint} rx={62} />
 
       <g className="pet-bob" style={origin(100, 178)}>
-        {/* Wings and cape hang behind everything, poking out at both sides. */}
-        {back === "wings" && <Wear slot="back" worn={worn} at={ANCHORS.wings} />}
-        {back === "cape" && (
-          <>
-            <Wear slot="back" worn={worn} at={ANCHORS.cape} />
-            <Wear slot="back" worn={worn} at={{ ...ANCHORS.cape, x: 200 - ANCHORS.cape.x, rotate: -(ANCHORS.cape.rotate ?? 0), flip: true }} />
-          </>
-        )}
+        {/* Wings, a cape or a bag, seen past the pet on both sides. */}
+        <Wear slot="back" layer="behind" worn={worn} at={ANCHORS.back} />
 
         {/* The cotton tail: a scalloped puff. */}
         <g className="pet-tail" style={origin(140, 160)}>
@@ -74,8 +69,7 @@ export function Bunny({ mood, mud, worn }: SpeciesArtProps) {
         </g>
 
         {mood === "hungry" && <Rumble x={91} y={150} color={MOUTH} />}
-        {/* The hunter's sword, slung across the chest from its strap. */}
-        {back === "hunterSword" && <Wear slot="back" worn={worn} at={{ x: 100, y: 150, scale: 0.85 }} />}
+        <Wear slot="back" worn={worn} at={ANCHORS.back} />
         <Wear slot="neck" worn={worn} at={ANCHORS.neck} />
 
         {/* Little arms held at the chest, and the great big feet. */}
@@ -91,13 +85,13 @@ export function Bunny({ mood, mud, worn }: SpeciesArtProps) {
 
         <g className="pet-head" style={origin(100, 120)}>
           {/* Unhappy ears lie down: the straight one swings out to the side. */}
-          <g transform={droopy ? "rotate(-48 80 56)" : undefined}>
+          <g transform={lean ? `rotate(${lean[0]} 80 56)` : undefined}>
             <g className="pet-ear" style={origin(82, 58)}>
               <path d="M74 62C62 42 56 18 64 7c3-5 9-6 14-2 12 9 18 32 17 55z" fill={paint("coat")} />
               <path d="M78 54C69 38 65 20 69 13c2-3 5-3 7-1 8 8 12 25 11 42z" fill={paint("pink")} />
             </g>
           </g>
-          <g transform={droopy ? "rotate(34 122 56)" : undefined}>
+          <g transform={lean ? `rotate(${lean[1]} 122 56)` : undefined}>
             <g className="pet-ear-alt" style={origin(118, 58)}>
               <path d="M105 60c0-22 6-42 17-49 13-8 27 1 32 17 3 10 3 22-1 27-3 4-9 3-11-2-2-6-6-10-10-10-3 6-5 12-6 19z" fill={paint("coat")} />
               <path d="M113 56c1-18 5-32 12-37 4-3 9-3 12-1-6 7-10 21-13 38z" fill={paint("pink")} />
@@ -129,10 +123,11 @@ export function Bunny({ mood, mud, worn }: SpeciesArtProps) {
           {mood === "sad" && <Tear x={71} y={94} />}
           {mood === "vacation" && !worn.face && (
             <g transform={placed(ANCHORS.face)}>
-              <AccessoryShape id="sunglasses" />
+              <AccessoryShape id="sunglasses" reach={ANCHORS.face.reach} />
             </g>
           )}
           <Wear slot="face" worn={worn} at={ANCHORS.face} />
+          <Wear slot="hat" layer="behind" worn={worn} at={ANCHORS.hat} />
           <Wear slot="hat" worn={worn} at={worn.hat === "micHeadset" ? ANCHORS.headset : ANCHORS.hat} />
         </g>
 
