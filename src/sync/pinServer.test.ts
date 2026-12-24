@@ -1,6 +1,7 @@
 import { pbkdf2Sync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changePin, createProfile, deleteChild, linkChildDevice, newPairCode, parentLogin } from "../../convex/secure";
+import { changePin, createProfile, deleteChild, linkChildDevice, newPairCode, parentLogin, resetParentPin } from "../../convex/secure";
+import { sha256 } from "../../convex/sha256.js";
 import { deviceAccess } from "../../convex/auth";
 import { settingsForDevice } from "../../convex/attempts";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
@@ -76,6 +77,40 @@ describe("guessing the parent PIN", () => {
       await expect(call(changePin, t.ctx, { token, currentPin: "0000", newPin: "135790" })).rejects.toThrow("current PIN");
     }
     await expect(call(changePin, t.ctx, { token, currentPin: "135790", newPin: "222222" })).rejects.toThrow("TOO_MANY_TRIES:5");
+  });
+});
+
+describe("the owner resetting a forgotten PIN", () => {
+  async function withAdmin() {
+    const t = await setup();
+    await t.db.insert("adminCredentials", { passwordHash: "version", passwordSalt: "salt", updatedAt: NOW });
+    await t.db.insert("adminSessions", {
+      tokenHash: sha256("owner"), setupOnly: false, credentialVersion: "version", createdAt: NOW, expiresAt: NOW + 60 * MINUTE,
+    });
+    const reset = (token: string) => call<{ pin: string }>(resetParentPin, t.ctx, { token, profileId: t.profileId });
+    return { ...t, reset };
+  }
+
+  it("replaces the PIN, lifts the lock and signs the parent out, but keeps the tablet linked", async () => {
+    const t = await withAdmin();
+    const { deviceToken } = await call<{ deviceToken: string }>(linkChildDevice, t.ctx, { pairCode: "ABC234" });
+    await t.login("1234");
+    await t.failTimes(5);
+    await expect(t.login("1234")).rejects.toThrow("TOO_MANY_TRIES");
+
+    const { pin } = await t.reset("owner");
+    expect(pin).toMatch(/^\d{6}$/);
+    expect(t.rows("parentSessions")).toHaveLength(0);
+    await expect(t.login("1234")).rejects.toThrow("do not match");
+    expect((await t.login(pin)).token).toBeTruthy();
+    expect((await deviceAccess(t.ctx, t.profileId, deviceToken)).status).toBe("ok");
+  });
+
+  it("refuses anyone without an admin session, a signed-in parent included", async () => {
+    const t = await withAdmin();
+    const { token } = await t.login("1234");
+    await expect(t.reset(token)).rejects.toThrow("ADMIN_SIGNED_OUT");
+    expect(t.profile().pinHash).toBe(FOUR_DIGITS);
   });
 });
 

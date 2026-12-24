@@ -325,6 +325,29 @@ export const setPassword = internalMutation({
   },
 });
 
+/**
+ * A new PIN for a parent who forgot theirs. Signs out every dashboard of that
+ * child and lifts any lock their wrong guesses caused. Game devices stay
+ * linked, as with a PIN change made by the parent.
+ */
+export const setParentPin = internalMutation({
+  args: { token: v.string(), profileId: v.id("profiles"), pinHash: v.string(), pinSalt: v.string() },
+  handler: async (ctx, { token, profileId, pinHash, pinSalt }) => {
+    await requireAdmin(ctx, token);
+    if (!(await ctx.db.get(profileId))) throw new ConvexError("Unknown profile");
+    await ctx.db.patch(profileId, { pinHash, pinSalt });
+    const sessions = await ctx.db
+      .query("parentSessions")
+      .withIndex("by_profile", (q) => q.eq("profileId", profileId))
+      .collect();
+    for (const session of sessions) await ctx.db.delete(session._id);
+    for (const key of [loginKey(profileId), sessionKey(profileId)]) {
+      const guard = await ctx.db.query("loginGuards").withIndex("by_key", (q) => q.eq("key", key)).unique();
+      if (guard) await ctx.db.delete(guard._id);
+    }
+  },
+});
+
 export const setBlocked = mutation({
   args: { token: v.string(), profileId: v.id("profiles"), blocked: v.boolean() },
   handler: async (ctx, { token, profileId, blocked }) => {

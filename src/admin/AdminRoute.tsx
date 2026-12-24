@@ -6,6 +6,7 @@ import {
   Activity,
   BarChart3,
   Check,
+  KeyRound,
   Loader2,
   Lock,
   LogOut,
@@ -29,6 +30,7 @@ import { useI18n } from "@/i18n/useI18n";
 import { Backdrop, GameDialog, ghostActionClass, primaryActionClass } from "@/game/GameDialog";
 import { Backdrop as WelcomeBackdrop, WelcomeCard, WelcomeShell, fieldClass, labelClass } from "@/game/WelcomeShell";
 import { AdminPassword } from "./AdminPassword";
+import { ResetPinDialog } from "./ResetPinDialog";
 import { CoinIcon } from "@/pets/CoinCount";
 import { PracticeTrend } from "@/parent/charts";
 import { Panel, PanelTitle, timeAgo } from "@/parent/ui";
@@ -185,6 +187,7 @@ function AdminDashboard({ session, onSignOut, onChangePassword }: { session: Adm
     return () => window.clearInterval(id);
   }, [load]);
   const [deleting, setDeleting] = useState<UserRow | null>(null);
+  const [resettingPin, setResettingPin] = useState<UserRow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const signOut = () => {
@@ -261,7 +264,7 @@ function AdminDashboard({ session, onSignOut, onChangePassword }: { session: Adm
               </Panel>
               <Feed feed={data.feed} />
             </div>
-            <UserList users={data.users} onDelete={setDeleting} blocking={blocking} onBlock={async user => {
+            <UserList users={data.users} onDelete={setDeleting} onResetPin={setResettingPin} blocking={blocking} onBlock={async user => {
               setBlocking(user.id);
               try { await block({ token: session.token, profileId: user.id, blocked: !user.blocked }); await load(); }
               catch { setNotice(t("couldNotSave")); }
@@ -273,6 +276,14 @@ function AdminDashboard({ session, onSignOut, onChangePassword }: { session: Adm
 
       {createPortal(
         <AnimatePresence>
+          {resettingPin && (
+            <ResetPinDialog
+              key={`pin-${resettingPin.id}`}
+              token={session.token}
+              user={resettingPin}
+              onClose={() => setResettingPin(null)}
+            />
+          )}
           {deleting && (
             <DeleteDialog
               key={deleting.id}
@@ -392,7 +403,7 @@ function Feed({ feed }: { feed: Overview["feed"] }) {
   );
 }
 
-function UserList({ users, onDelete, onBlock, blocking }: { users: UserRow[]; onDelete: (user: UserRow) => void; onBlock: (user: UserRow) => void; blocking: string | null }) {
+function UserList({ users, onDelete, onResetPin, onBlock, blocking }: { users: UserRow[]; onDelete: (user: UserRow) => void; onResetPin: (user: UserRow) => void; onBlock: (user: UserRow) => void; blocking: string | null }) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
   const shown = useMemo(() => {
@@ -484,6 +495,15 @@ function UserList({ users, onDelete, onBlock, blocking }: { users: UserRow[]; on
                         aria-label={t(user.blocked ? "adminUnblockUser" : "adminBlockUser", { name: user.name })}
                         className={cn("rounded-full p-2 disabled:opacity-40", user.blocked ? "text-correct" : "text-muted-foreground hover:text-wrong")}>
                         {blocking === user.id ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" aria-hidden />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onResetPin(user)}
+                        title={t("adminResetPinUser", { name: user.name })}
+                        aria-label={t("adminResetPinUser", { name: user.name })}
+                        className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                      >
+                        <KeyRound className="size-4" aria-hidden />
                       </button>
                       <button
                         type="button"

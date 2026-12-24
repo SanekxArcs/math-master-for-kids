@@ -1,6 +1,6 @@
 "use node";
 
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { pbkdf2Sync, randomBytes, randomInt } from "node:crypto";
 import { ConvexError, v } from "convex/values";
 import { action } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -211,6 +211,20 @@ export const changeAdminPassword = action({
     const expiresAt = Date.now() + ADMIN_SESSION_MS;
     await ctx.runMutation(internal.admin.setPassword, { token, passwordSalt, passwordHash: hashPin(newPassword, passwordSalt), nextTokenHash: sha256(nextToken), expiresAt });
     return { token: nextToken, expiresAt, mustChangePassword: false };
+  },
+});
+
+/**
+ * The owner resetting a forgotten parent PIN. The PIN is random and returned
+ * only here: just its hash is stored, so it cannot be looked up again.
+ */
+export const resetParentPin = action({
+  args: { token: v.string(), profileId: v.id("profiles") },
+  handler: async (ctx, { token, profileId }): Promise<{ pin: string }> => {
+    const pin = String(randomInt(1_000_000)).padStart(6, "0");
+    const pinSalt = randomBytes(16).toString("base64");
+    await ctx.runMutation(internal.admin.setParentPin, { token, profileId, pinHash: hashPin(pin, pinSalt), pinSalt });
+    return { pin };
   },
 });
 

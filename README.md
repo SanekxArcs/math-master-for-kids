@@ -71,7 +71,7 @@ No emails, no passwords for kids.
 - After five wrong PINs the login waits 5 minutes, then 15, 30 and at most 60. It always opens again by itself.
 - The parent dashboard needs code plus PIN. Its session lives only in that browser tab, and opening child mode revokes it.
 
-An owner page at `/admin` behind a password shows usage and live activity, and can block, unblock or delete profiles. A blocked child's device keeps its credentials and unsent answers, and carries on once unblocked. The first login forces a password change, and logins are rate-limited and lock after too many attempts.
+An owner page at `/admin` behind a password shows usage and live activity, and can block, unblock or delete profiles and reset a forgotten parent PIN. A blocked child's device keeps its credentials and unsent answers, and carries on once unblocked. The first login forces a password change, and logins are rate-limited and lock after too many attempts.
 
 ## Offline first, synced always
 
