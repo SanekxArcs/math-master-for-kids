@@ -385,7 +385,7 @@ export function GameScreen({
   };
 
   return (
-    <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 px-4 pb-28 pt-5 wide:max-w-5xl wide:gap-3 wide:pb-24 wide:pt-3">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 px-4 pb-28 pt-5 short:gap-2 short:pb-21 short:pt-3 wide:max-w-5xl wide:gap-3 wide:pb-24 wide:pt-3">
       <div className="fixed inset-0 -z-10">
         <WelcomeBackdrop still />
       </div>
@@ -423,7 +423,7 @@ export function GameScreen({
           {note && (
             <p
               role="status"
-              className="pop-in pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-center gap-2 rounded-xl border border-combo/50 bg-card px-3 py-1.5 font-display text-sm font-black leading-snug shadow-md"
+              className="pop-in pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-center gap-2 rounded-xl border border-combo/50 bg-card px-3 py-1.5 font-display text-sm font-black leading-snug shadow-md short:py-0.5"
             >
               <NoteIcon icon={note.icon} />
               {note.text}
@@ -437,7 +437,7 @@ export function GameScreen({
           riding at the top with dead space below. */}
       <div
         className={cn(
-          "flex flex-1 flex-col justify-center gap-6 wide:grid wide:grid-cols-2 wide:content-center wide:items-center wide:gap-5",
+          "flex flex-1 flex-col justify-center gap-6 short:gap-4 wide:grid wide:grid-cols-2 wide:content-center wide:items-center wide:gap-5",
           hintOpen && "justify-start gap-5",
         )}
       >

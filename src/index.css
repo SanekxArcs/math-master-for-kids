@@ -6,6 +6,10 @@
    each other, because stacked they ran under the dock. */
 @custom-variant wide (@media (orientation: landscape) and (min-width: 700px) and (max-height: 820px));
 
+/* A phone held upright with little height: tighter spacing and smaller answer
+   keys, because at full size the last rows ran under the dock. */
+@custom-variant short (@media (orientation: portrait) and (max-height: 780px));
+
 /* Native scrolling stays touch-friendly, with a shared lightweight purple thumb. */
 * {
   scrollbar-width: thin;

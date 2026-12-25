@@ -48,7 +48,7 @@ export function GameHud({ score, difficulty, level, coins, prestigeLevels = 0, o
         aria-hidden
       />
 
-      <div className="flex flex-col gap-3 px-4 pb-3 pt-3">
+      <div className="flex flex-col gap-3 px-4 pb-3 pt-3 short:gap-2 short:pb-2 short:pt-2">
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
           <LevelBadge level={level} onClick={onLevelClick} className="justify-self-start" />
           <ComboMeter score={score} difficulty={difficulty} />

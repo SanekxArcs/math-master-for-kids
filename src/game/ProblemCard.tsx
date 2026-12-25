@@ -60,7 +60,7 @@ export const ProblemCard = memo(function ProblemCard({
       data-verdict={verdict ?? undefined}
       className={cn(
         "problem-card relative z-10 rounded-xl border bg-card/85 px-4 shadow-[0_12px_32px_-16px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md",
-        compact ? "py-3" : "py-8",
+        compact ? "py-3" : "py-8 short:py-2",
         verdict === "correct" && "border-correct/60 ring-4 ring-correct/20",
         verdict === "wrong" && "border-wrong/50 ring-4 ring-wrong/15",
         !verdict && "border-border/70",

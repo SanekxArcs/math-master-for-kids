@@ -71,7 +71,7 @@ export const OptionGrid = memo(function OptionGrid({
           ? options.length > 4
             ? "grid-cols-6 gap-1.5 sm:gap-2.5"
             : "grid-cols-4 gap-2.5"
-          : "grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 sm:gap-y-5 wide:gap-y-4",
+          : "grid-cols-2 gap-x-3 gap-y-4 sm:gap-x-4 sm:gap-y-5 short:gap-y-3 wide:gap-y-4",
       )}
     >
       {options.map((value, index) => {
@@ -108,7 +108,7 @@ export const OptionGrid = memo(function OptionGrid({
               compact
                 ? "min-h-14 px-0 py-2 text-2xl"
                 : options.length > 4
-                  ? "py-7 text-4xl sm:py-9 sm:text-5xl wide:py-4 wide:text-4xl"
+                  ? "py-7 text-4xl sm:py-9 sm:text-5xl short:min-h-[max(3.75rem,11dvh)] short:py-2 wide:py-4 wide:text-4xl"
                   : "py-7 text-4xl sm:py-9 sm:text-5xl wide:py-7",
             )}
             style={
