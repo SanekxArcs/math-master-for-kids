@@ -5,10 +5,8 @@ import { safeEqual, sha256 } from "./sha256.js";
 
 export const PARENT_SESSION_MS = 1000 * 60 * 60 * 12;
 
-export const AVATARS = ["🦊", "🐼", "🦁", "🐸", "🦄", "🐙", "🐝", "🦖"];
 /** Read straight back as the app's language, so nothing outside this list. */
 export const LOCALES = ["pl", "en", "uk"];
-export const NAME_MAX = 24;
 
 /**
  * Every parent-facing function goes through here.

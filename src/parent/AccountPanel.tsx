@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { AnimatePresence, motion, type MotionStyle } from "@/lib/motion";
 import { Check, Copy, KeyRound, Loader2, Lock, LogOut, RefreshCw, Smartphone, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import { api } from "@convex/_generated/api";
+import { ANY_PIN, AVATARS, CHILD_NAME_MAX, NEW_PIN } from "@/engine/account";
 import { convex } from "@/lib/convex";
 import { cn } from "@/lib/utils";
 import { useI18n, type Translate } from "@/i18n/useI18n";
@@ -15,8 +16,6 @@ import { updatePairCode, type DeviceIdentity } from "@/sync/db";
 import { Panel, PanelTitle } from "./ui";
 import { QrCode } from "@/pair/QrCode";
 import { waitMinutes } from "./useParentSession";
-
-const AVATARS = ["🦊", "🐼", "🦁", "🐸", "🦄", "🐙", "🐝", "🦖"];
 
 interface AccountPanelProps {
   token: string;
@@ -84,7 +83,7 @@ function ProfileSection({ token, profile }: { token: string; profile: AccountPan
               setName(event.target.value);
               if (state === "error") setState("idle");
             }}
-            maxLength={24}
+            maxLength={CHILD_NAME_MAX}
             autoComplete="off"
             className={fieldClass}
           />
@@ -223,7 +222,7 @@ function PinSection({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const digits = (value: string) => value.replace(/\D/g, "").slice(0, 8);
-  const ready = /^\d{4,8}$/.test(current) && /^\d{6,8}$/.test(next) && next === repeat && state !== "saving";
+  const ready = ANY_PIN.test(current) && NEW_PIN.test(next) && next === repeat && state !== "saving";
 
   const change = async () => {
     if (!convex || !ready) return;
@@ -476,7 +475,7 @@ export function ConfirmDelete({ token, name, device, onLeave, onCancel }: {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = typed.trim() === name.trim() && /^\d{4,8}$/.test(pin) && !busy;
+  const ready = typed.trim() === name.trim() && ANY_PIN.test(pin) && !busy;
 
   const remove = async () => {
     if (!convex || !ready) return;

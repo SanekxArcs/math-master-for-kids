@@ -4,6 +4,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { convex } from "@/lib/convex";
 import { DEFAULT_SETTINGS, type GameSettings } from "@/engine";
+import { NEW_PIN } from "@/engine/account";
 import type { AttemptRecord } from "@/game/useGame";
 import {
   clearIdentity,
@@ -66,7 +67,7 @@ export function useDeviceIdentity() {
     async (name: string, pin: string, locale: string, avatarEmoji: string) => {
       if (!convex) throw new Error("No backend configured");
       // Shown as it is by the setup form. The server insists on it too.
-      if (!/^\d{6,8}$/.test(pin)) throw new Error(translate(isLang(locale) ? locale : "pl", "pinTooShort"));
+      if (!NEW_PIN.test(pin)) throw new Error(translate(isLang(locale) ? locale : "pl", "pinTooShort"));
 
       const created = await convex.action(api.secure.createProfile, {
         name,

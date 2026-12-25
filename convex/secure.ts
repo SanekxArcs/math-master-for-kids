@@ -4,8 +4,9 @@ import { pbkdf2Sync, randomBytes, randomInt } from "node:crypto";
 import { ConvexError, v } from "convex/values";
 import { action } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { AVATARS, LOCALES, NAME_MAX } from "./auth";
-import { sha256 } from "./sha256.js";
+import { LOCALES, PARENT_SESSION_MS } from "./auth";
+import { ANY_PIN, AVATARS, CHILD_NAME_MAX, NEW_PIN, PAIR_CODE, PAIR_CODE_ALPHABET } from "../src/engine/account.ts";
+import { safeEqual, sha256 } from "./sha256.js";
 import type { ActionCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 
@@ -20,15 +21,11 @@ import type { Id } from "./_generated/dataModel";
 
 const ITERATIONS = 210_000;
 const KEY_LENGTH = 32;
-const PARENT_SESSION_MS = 1000 * 60 * 60 * 12;
-
-/** No O/0, I/1 or S/5 — this code gets read aloud and written on a fridge. */
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRTUVWXYZ2346789";
 
 function generatePairCode(): string {
   return Array.from(
     randomBytes(6),
-    (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length],
+    (byte) => PAIR_CODE_ALPHABET[byte % PAIR_CODE_ALPHABET.length],
   ).join("");
 }
 
@@ -39,17 +36,6 @@ function generateToken(): string {
 function hashPin(pin: string, salt: string): string {
   return pbkdf2Sync(pin, salt, ITERATIONS, KEY_LENGTH, "sha256").toString("base64");
 }
-
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-/** New PINs. Profiles made with four digits keep working until they change it. */
-const NEW_PIN = /^\d{6,8}$/;
-const ANY_PIN = /^\d{4,8}$/;
 
 function pinMatches(profile: { pinHash: string; pinSalt: string }, pin: string): boolean {
   return ANY_PIN.test(pin) && safeEqual(profile.pinHash, hashPin(pin, profile.pinSalt));
@@ -83,7 +69,7 @@ export const createProfile = action({
     args,
   ): Promise<{ profileId: Id<"profiles">; pairCode: string; deviceToken: string }> => {
     if (!NEW_PIN.test(args.pin)) throw new ConvexError("PIN must be 6 to 8 digits");
-    const name = args.name.trim().slice(0, NAME_MAX);
+    const name = args.name.trim().slice(0, CHILD_NAME_MAX);
     if (name.length === 0) throw new ConvexError("Name is required");
     const avatarEmoji = args.avatarEmoji ?? "🦊";
     if (!AVATARS.includes(avatarEmoji)) throw new ConvexError("Unknown buddy");
@@ -282,7 +268,7 @@ export const linkChildDevice = action({
     profileId: Id<"profiles">; pairCode: string; deviceToken: string; name: string;
   }> => {
     const code = pairCode.trim().toUpperCase();
-    if (!/^[ABCDEFGHJKLMNPQRTUVWXYZ2346789]{6}$/.test(code)) {
+    if (!PAIR_CODE.test(code)) {
       throw new ConvexError("That game code was not found");
     }
     const profile = await ctx.runQuery(internal.profiles.findByPairCode, { pairCode: code });

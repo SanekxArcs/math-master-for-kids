@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { motion, type MotionStyle } from "@/lib/motion";
 import { Check, KeyRound, LineChart, Loader2, Lock, Play, RotateCcw } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ANY_PIN, AVATARS, CHILD_NAME_MAX } from "@/engine/account";
 import { parsePairCode } from "@/pair/pairLink";
 import { ScanButton } from "@/pair/QrScanner";
 import { cn } from "@/lib/utils";
@@ -9,8 +10,6 @@ import { LANGS, LANG_LABELS } from "@/i18n/translations";
 import { useI18n } from "@/i18n/useI18n";
 import { ghostActionClass, primaryActionClass, secondaryActionClass } from "./GameDialog";
 import { WelcomeCard, WelcomeShell, fieldClass, labelClass } from "./WelcomeShell";
-
-const AVATARS = ["🦊", "🐼", "🦁", "🐸", "🦄", "🐙", "🐝", "🦖"];
 
 interface SetupScreenProps {
   onCreate: (name: string, pin: string, locale: string, avatarEmoji: string) => Promise<unknown>;
@@ -74,7 +73,7 @@ export function SetupScreen({ onCreate, onRestore, parentSetup = false, onBack }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pinValid = /^\d{4,8}$/.test(pin);
+  const pinValid = ANY_PIN.test(pin);
   const ready = name.trim().length > 0 && pinValid && pin === confirmPin && !busy;
 
   const submit = async (event: React.FormEvent) => {
@@ -121,7 +120,7 @@ export function SetupScreen({ onCreate, onRestore, parentSetup = false, onBack }
             value={name}
             onChange={(event) => setName(event.target.value)}
             autoComplete="off"
-            maxLength={24}
+            maxLength={CHILD_NAME_MAX}
             className={cn(fieldClass, "text-center text-2xl")}
           />
         </div>

@@ -4,7 +4,8 @@ import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { deleteProfileRows, purgeHistory } from "./admin";
 import { addToDay, emptyDay, localDay } from "./attempts";
-import { AVATARS, LOCALES, NAME_MAX, requireParent } from "./auth";
+import { LOCALES, requireParent } from "./auth";
+import { AVATARS, CHILD_NAME_MAX } from "../src/engine/account.ts";
 import { NEW_STABLE, setVacation } from "../src/engine/pet";
 import { settingsPatchFields } from "./schema";
 import { sha256 } from "./sha256.js";
@@ -313,7 +314,7 @@ export const updateProfile = mutation({
     const profile = await requireParent(ctx, token);
     const patch: { name?: string; avatarEmoji?: string } = {};
     if (name !== undefined) {
-      const trimmed = name.trim().slice(0, NAME_MAX);
+      const trimmed = name.trim().slice(0, CHILD_NAME_MAX);
       if (trimmed.length === 0) throw new ConvexError("Name is required");
       patch.name = trimmed;
     }

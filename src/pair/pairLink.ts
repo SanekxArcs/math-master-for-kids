@@ -4,8 +4,7 @@
  * filled in. Child play uses the code alone; dashboard access also needs a PIN.
  */
 
-/** The server's code alphabet: no O/0, I/1 or S/5. */
-const CODE = /^[ABCDEFGHJKLMNPQRTUVWXYZ2346789]{6}$/;
+import { PAIR_CODE } from "@/engine/account";
 
 export function pairUrl(code: string, origin: string = window.location.origin): string {
   return `${origin}/pair?code=${encodeURIComponent(code)}`;
@@ -19,11 +18,11 @@ export function pairUrl(code: string, origin: string = window.location.origin): 
 export function parsePairCode(text: string): string | null {
   const trimmed = text.trim();
   const bare = trimmed.toUpperCase();
-  if (CODE.test(bare)) return bare;
+  if (PAIR_CODE.test(bare)) return bare;
   try {
     const url = new URL(trimmed);
     const code = url.searchParams.get("code")?.toUpperCase() ?? "";
-    return url.pathname.replace(/\/+$/, "").endsWith("/pair") && CODE.test(code) ? code : null;
+    return url.pathname.replace(/\/+$/, "").endsWith("/pair") && PAIR_CODE.test(code) ? code : null;
   } catch {
     return null;
   }

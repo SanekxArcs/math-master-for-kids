@@ -6,6 +6,7 @@ import { deviceAccess } from "../../convex/auth";
 import { settingsForDevice } from "../../convex/attempts";
 import { insert } from "../../convex/profiles";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { parsePairCode } from "@/pair/pairLink";
 import { call, fakeConvex } from "./fakeConvex";
 
 const NOW = Date.UTC(2026, 8, 25, 12, 0);
@@ -158,6 +159,13 @@ describe("the parent account", () => {
     expect((await deviceAccess(t.ctx, t.profileId, deviceToken)).status).toBe("ok");
     expect(await call(settingsForDevice, t.ctx, { profileId: t.profileId, deviceToken })).toMatchObject({ status: "ok", pairCode });
     await expect(call(linkChildDevice, t.ctx, { pairCode: "ABC234" })).rejects.toThrow("not found");
+  });
+
+  it("makes new codes that the pairing link and scanner accept", async () => {
+    const t = await setup();
+    const { token } = await t.login("1234");
+    const { pairCode } = await call<{ pairCode: string }>(newPairCode, t.ctx, { token });
+    expect(parsePairCode(pairCode)).toBe(pairCode);
   });
 
   it("tells a blocked child's tablet apart from an unlinked one", async () => {
