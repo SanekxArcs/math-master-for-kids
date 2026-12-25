@@ -1,0 +1,25 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "dev",
+      "command": "pnpm run dev",
+      "icon": "play"
+    },
+    {
+      "name": "build",
+      "command": "pnpm run build && Start-Sleep 3 && exit",
+      "icon": "build"
+    },
+    {
+      "name": "typecheck",
+      "command": "pnpm run typecheck && Start-Sleep 3 && exit",
+      "icon": "lint"
+    },
+    {
+      "name": "test",
+      "command": "pnpm run test && Start-Sleep 3 && exit",
+      "icon": "test"
+    }
+  ]
+}
