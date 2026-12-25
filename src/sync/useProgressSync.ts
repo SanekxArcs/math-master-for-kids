@@ -57,6 +57,11 @@ function keepsakes(stable: Stable, level: number): string {
 }
 
 const SENT_KEY = "math_master_backup_sent";
+/**
+ * Saves are kept until one is acknowledged: the oldest may be the very one the
+ * server holds. The bound only keeps the list from filling the storage.
+ */
+const MAX_SENT = 100;
 interface SentSave { saveId: string; savedAt: number }
 
 function readSent(profile = activeProfile()): SentSave[] {
@@ -74,7 +79,7 @@ function readSent(profile = activeProfile()): SentSave[] {
 export function noteSave(savedAt: number, self: string = crypto.randomUUID()): string {
   const saveId = `${self}:${crypto.randomUUID()}`;
   try {
-    localStorage.setItem(profileKey(SENT_KEY), JSON.stringify([...readSent().slice(-4), { saveId, savedAt }]));
+    localStorage.setItem(profileKey(SENT_KEY), JSON.stringify([...readSent().slice(1 - MAX_SENT), { saveId, savedAt }]));
   } catch { /* a lost reply then just asks, as before */ }
   return saveId;
 }

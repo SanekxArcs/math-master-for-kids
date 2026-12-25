@@ -369,6 +369,29 @@ describe("a save whose reply was lost", () => {
     again.unmount();
   });
 
+  it("is recognised after the app was opened offline many times", async () => {
+    const { hook, stored } = await loseReply();
+    hook.unmount();
+    save.mockReset();
+    save.mockImplementation(() => new Promise(() => {}));
+    remote.value = undefined;
+    for (let opening = 1; opening <= 6; opening++) {
+      const offline = renderHook(() => useProgressSync(identity));
+      act(() => updateStable((s) => ({ ...s, coins: 50 + opening })));
+      // The first step gives up waiting for the server, the second sends.
+      await act(async () => vi.advanceTimersByTime(10_000));
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(save).toHaveBeenCalledTimes(opening);
+      offline.unmount();
+    }
+    remote.value = { status: "ok", ...stored };
+    const again = renderHook(() => useProgressSync(identity));
+    expect(again.result.current.conflict).toBeNull();
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(sent(6)).toMatchObject({ baseRevision: 8, progress: { coins: 56 } });
+    again.unmount();
+  });
+
   it("still asks when the stored save is another device's", async () => {
     const { hook } = await loseReply();
     save.mockReset();
