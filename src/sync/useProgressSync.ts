@@ -41,7 +41,8 @@ export function toBackup(stable: Stable, level: number) {
 type ServerResult = Extract<FunctionReturnType<typeof api.progress.forDevice>, { status: "ok" }>;
 type Progress = NonNullable<ServerResult["progress"]>;
 type Remote = { status: "ok"; progress: Progress | null; revision: number | null;
-  saveId?: string | undefined; parentBase?: number | undefined; unchanged?: boolean | undefined };
+  saveId?: string | undefined; parentBase?: number | undefined;
+  holidays?: { on: boolean; at: number }[] | undefined; unchanged?: boolean | undefined };
 export interface BackupBase { revision: number | null; savedAt: number }
 
 /** After something the child would hate to lose: a win, a purchase, a new pet. */
@@ -112,6 +113,22 @@ function onlyHolidaysSince(revision: number | null, next: Remote): boolean {
     next.parentBase <= revision && revision < next.revision;
 }
 
+/**
+ * Adds the parent's holiday switches after revision `from` to this device's
+ * save, each at the moment it was made, so days the pets were away are not
+ * charged. Without a complete list only the final state is known, and it counts
+ * from now. So it does for pets already on holiday here: they could not be cared
+ * for, so a switch off heard of late must not charge for the days since.
+ */
+function addHolidays(stable: Stable, next: Remote, from: number, now: number): Stable {
+  const { holidays, parentBase = 0 } = next;
+  if (!holidays || holidays.length !== (next.revision ?? 0) - parentBase || stable.pets.some((pet) => pet.vacation)) {
+    return setVacation(stable, !!next.progress?.pets.some((pet) => pet.vacation), now);
+  }
+  return holidays.slice(from - parentBase)
+    .reduce((current, { on, at }) => setVacation(current, on, Math.min(at, now)), stable);
+}
+
 /** Local-first snapshots. Server revisions, rather than device clocks, decide conflicts. */
 export function useProgressSync(identity: IdentityState) {
   const stable = useStable();
@@ -174,8 +191,9 @@ export function useProgressSync(identity: IdentityState) {
     if (deviceRevision === next.revision) { remember(known); return true; }
     if (!next.progress) return false;
     if (readStable().savedAt === known.savedAt) { restore(next.progress, next.revision); return true; }
-    const holiday = next.progress.pets.some((pet) => pet.vacation);
-    updateStable((current) => setVacation(current, holiday, Date.now()));
+    // An earlier switch may already be in, even when the stored save is our own.
+    const from = stored && onlyHolidaysSince(stored.revision, next) ? stored.revision : deviceRevision;
+    updateStable((current) => addHolidays(current, next, from ?? 0, Date.now()));
     remember({ revision: next.revision, savedAt: -1 });
     return true;
   }, [remember, restore]);

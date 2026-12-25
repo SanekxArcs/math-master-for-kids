@@ -511,3 +511,106 @@ describe("saving in the middle of a round", () => {
     hook.unmount();
   });
 });
+
+describe("a holiday heard of days later", () => {
+  const DAY = 86_400_000;
+  const START = T0 + 60_000;
+  const NOW = START + 10 * DAY;
+  type Switch = { on: boolean; at: number };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+    save.mockReset();
+    save.mockResolvedValue({ status: "ok", applied: true, revision: 20 });
+    remote.value = { ...backup(), revision: 4 };
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** The server's copy after these switches, with device revision 4 underneath. */
+  const switched = (holidays: Switch[], more: object = {}) => ({
+    ...backup({ pets: [{ ...newPet("horse", "Bella", T0), vacation: holidays.at(-1)!.on }], savedAt: T0 + holidays.length }),
+    revision: 4 + holidays.length, parentBase: 4, holidays, ...more,
+  });
+  const playOn = () => act(() => updateStable((s) => ({ ...s, coins: 50 })));
+  /** Plays, then hears nothing until ten days later. */
+  function hear(next: unknown) {
+    const hook = renderHook(() => useProgressSync(identity));
+    playOn();
+    vi.setSystemTime(NOW);
+    remote.value = next;
+    hook.rerender();
+    expect(hook.result.current.conflict).toBeNull();
+    expect(local().coins).toBe(50);
+    return hook;
+  }
+  const on = { on: true, at: START };
+
+  it("keeps the pets healthy and uploads them so", async () => {
+    const hook = hear(switched([on]));
+    expect(local().pets[0]).toMatchObject({ alive: true, vacation: true });
+    expect(local().pets[0]!.food).toBeCloseTo(80, 0);
+    await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS));
+    expect(sent(0)).toMatchObject({ baseRevision: 5, progress: { coins: 50, pets: [{ alive: true, vacation: true }] } });
+    hook.unmount();
+  });
+
+  it("does not charge for one already over", () => {
+    const hook = hear(switched([on, { on: false, at: NOW }]));
+    expect(local().pets[0]).toMatchObject({ alive: true, vacation: false, updatedAt: NOW });
+    expect(local().pets[0]!.food).toBeCloseTo(80, 0);
+    hook.unmount();
+  });
+
+  it("charges only for the day between two holidays", () => {
+    const hook = hear(switched([on, { on: false, at: START + 5 * DAY }, { on: true, at: START + 6 * DAY }]));
+    expect(local().pets[0]).toMatchObject({ alive: true, vacation: true });
+    // A horse eats 50 a day.
+    expect(local().pets[0]!.food).toBeCloseTo(30, 0);
+    hook.unmount();
+  });
+
+  it("does not charge for the days since a switch off, when the pets were on holiday here", () => {
+    const hook = renderHook(() => useProgressSync(identity));
+    remote.value = switched([on]);
+    hook.rerender();
+    playOn();
+    vi.setSystemTime(NOW);
+    remote.value = switched([on, { on: false, at: START + 3 * DAY }]);
+    hook.rerender();
+    expect(hook.result.current.conflict).toBeNull();
+    expect(local().pets[0]).toMatchObject({ alive: true, vacation: false, updatedAt: NOW });
+    expect(local().pets[0]!.food).toBeCloseTo(80, 0);
+    hook.unmount();
+  });
+
+  it.each([["missing", undefined], ["incomplete", [on]]])("counts from now when the list of switches is %s", (_, holidays) => {
+    const hook = hear(switched([on, { on: false, at: START + DAY }, { on: true, at: START + DAY }], { holidays }));
+    expect(local().pets[0]).toMatchObject({ vacation: true, updatedAt: NOW, alive: false });
+    hook.unmount();
+  });
+
+  it("never stamps the pets later than this device's clock", () => {
+    const hook = hear(switched([on, { on: false, at: NOW + DAY }]));
+    expect(local().pets[0]).toMatchObject({ alive: true, vacation: false, updatedAt: NOW });
+    hook.unmount();
+  });
+
+  it("adds only the switches not yet in, when the stored save is this device's own", () => {
+    const first = [on, { on: false, at: START + DAY }];
+    localStorage.setItem("math_master_backup_sent", JSON.stringify([{ saveId: "old:1", savedAt: 1 }]));
+    const hook = renderHook(() => useProgressSync(identity));
+    playOn();
+    remote.value = switched(first, { saveId: "old:1" });
+    vi.setSystemTime(START + DAY);
+    hook.rerender();
+    // Wound back, so counting the first holiday a second time would show.
+    act(() => updateStable((s) => ({ ...s, pets: s.pets.map((pet) => ({ ...pet, food: 90, updatedAt: START })) })));
+    vi.setSystemTime(NOW);
+    remote.value = switched([...first, { on: true, at: START + 2 * DAY }], { saveId: "old:1" });
+    hook.rerender();
+    expect(hook.result.current.conflict).toBeNull();
+    // Two days of hunger; one, had the first holiday been counted again.
+    expect(local().pets[0]).toMatchObject({ vacation: true, food: 0 });
+    hook.unmount();
+  });
+});

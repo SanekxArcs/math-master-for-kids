@@ -189,6 +189,8 @@ export default defineSchema({
     saveId: v.optional(v.string()),
     /** The device's revision, when only the parent has changed the row since. */
     parentBase: v.optional(v.number()),
+    /** Each holiday switch since `parentBase`, oldest first, one per revision. */
+    holidays: v.optional(v.array(v.object({ on: v.boolean(), at: v.number() }))),
   }).index("by_profile", ["profileId"]),
 
   settings: defineTable({

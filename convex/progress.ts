@@ -6,8 +6,8 @@ import { progressFields } from "./schema";
 
 /** Splits a stored row into the save itself and what the server keeps about it. */
 function unpack(row: Doc<"progress">) {
-  const { _id, _creationTime, profileId, updatedAt, revision, saveId, parentBase, ...progress } = row;
-  return { progress, revision: revision ?? 0, saveId, parentBase };
+  const { _id, _creationTime, profileId, updatedAt, revision, saveId, parentBase, holidays, ...progress } = row;
+  return { progress, revision: revision ?? 0, saveId, parentBase, holidays };
 }
 
 /**
@@ -27,11 +27,11 @@ export const forDevice = query({
       .withIndex("by_profile", (q) => q.eq("profileId", profileId))
       .unique();
     if (!row) return { status: "ok" as const, progress: null, revision: null };
-    const { progress, revision, saveId, parentBase } = unpack(row);
+    const { progress, revision, saveId, parentBase, holidays } = unpack(row);
     if (self && saveId?.startsWith(`${self}:`) && parentBase === undefined) {
       return { status: "ok" as const, progress: null, revision, saveId, unchanged: true as const };
     }
-    return { status: "ok" as const, progress, revision, saveId, parentBase };
+    return { status: "ok" as const, progress, revision, saveId, parentBase, holidays };
   },
 });
 
@@ -97,7 +97,7 @@ export const save = mutation({
 
     await ctx.db.patch(existing._id, { ...incoming, updatedAt: Date.now(),
       // An undefined `saveId` clears the last one: this save is not that device's.
-      ...(baseRevision === undefined ? {} : { revision: nextRevision, saveId, parentBase: undefined }) });
+      ...(baseRevision === undefined ? {} : { revision: nextRevision, saveId, parentBase: undefined, holidays: undefined }) });
     return { status: "ok" as const, applied: true, revision: baseRevision === undefined ? 0 : nextRevision };
   },
 });

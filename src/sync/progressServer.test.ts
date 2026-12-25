@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { save, forDevice } from "../../convex/progress";
+import { vacation } from "../../convex/parent";
+import { call, fakeConvex } from "./fakeConvex";
 import type { MutationCtx, QueryCtx } from "../../convex/_generated/server";
 import type { Id } from "../../convex/_generated/dataModel";
 
-vi.mock("../../convex/auth", () => ({ deviceAccess: vi.fn(async () => ({ status: "ok", profile: { _id: "p1" } })) }));
+vi.mock("../../convex/auth", async (original) => ({ ...(await original<object>()),
+  deviceAccess: vi.fn(async () => ({ status: "ok", profile: { _id: "p1" } })), requireParent: vi.fn(async () => ({ _id: "p1" })) }));
 
 const snapshot = {
   coins: 99, lastBonusDay: null, pets: [], activeId: null, savedAt: 100, level: 7,
@@ -115,5 +118,42 @@ describe("recognising a save", () => {
     expect(await ask("other")).toMatchObject({ progress: snapshot, revision: 8 });
     unique.mockResolvedValue({ ...row, revision: 9, parentBase: 8 });
     expect(await ask("tab")).toMatchObject({ progress: snapshot, revision: 9, parentBase: 8 });
+  });
+});
+
+describe("the times of holiday switches", () => {
+  it("lists each since the last device save, apart from the save itself", async () => {
+    const server = fakeConvex();
+    const clock = vi.spyOn(Date, "now");
+    const flip = (on: boolean, at: number) => { clock.mockReturnValue(at); return call(vacation, server.ctx, { token: "t", on }); };
+    const row = () => server.rows<{ revision: number; parentBase?: number; holidays?: unknown }>("progress")[0]!;
+    try {
+      await server.db.insert("progress", { profileId: "p1", ...snapshot, updatedAt: 1, revision: 4 });
+      await flip(true, 1000);
+      await flip(false, 2000);
+      const holidays = [{ on: true, at: 1000 }, { on: false, at: 2000 }];
+      expect(row()).toMatchObject({ revision: 6, parentBase: 4, holidays });
+
+      const found = await call<{ progress: object }>(forDevice, server.ctx, credentials);
+      expect(found).toMatchObject({ revision: 6, parentBase: 4, holidays });
+      expect(found.progress).not.toHaveProperty("holidays");
+      const behind = await call<{ progress: object }>(save, server.ctx, { ...credentials, progress: snapshot, baseRevision: 4 });
+      expect(behind).toMatchObject({ status: "conflict", parentBase: 4, holidays });
+      expect(behind.progress).not.toHaveProperty("holidays");
+
+      await call(save, server.ctx, { ...credentials, progress: snapshot, baseRevision: 6 });
+      expect(row()).not.toHaveProperty("holidays");
+      expect(row()).not.toHaveProperty("parentBase");
+      await flip(true, 3000);
+      expect(row()).toMatchObject({ revision: 8, parentBase: 7, holidays: [{ on: true, at: 3000 }] });
+    } finally { clock.mockRestore(); }
+  });
+
+  it("leaves the list short when an earlier switch was made before times were kept", async () => {
+    const server = fakeConvex();
+    await server.db.insert("progress", { profileId: "p1", ...snapshot, updatedAt: 1, revision: 5, parentBase: 4 });
+    await call(vacation, server.ctx, { token: "t", on: false });
+    // One entry for two revisions: the device sees the list is incomplete.
+    expect(server.rows("progress")[0]).toMatchObject({ revision: 6, parentBase: 4, holidays: [{ on: false }] });
   });
 });

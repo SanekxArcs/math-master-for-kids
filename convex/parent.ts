@@ -459,6 +459,8 @@ export const vacation = mutation({
       updatedAt: now, revision: (row.revision ?? 0) + 1,
       // Lets a device in the middle of a round add this to its own save,
       // instead of being asked which of the two games to keep.
-      parentBase: row.parentBase ?? row.revision ?? 0 });
+      parentBase: row.parentBase ?? row.revision ?? 0,
+      // When each switch happened, for a device that hears of it days later.
+      holidays: [...(row.parentBase === undefined ? [] : row.holidays ?? []), { on, at: now }] });
   },
 });

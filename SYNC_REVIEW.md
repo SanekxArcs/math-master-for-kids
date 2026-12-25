@@ -66,7 +66,10 @@ between physical devices.
   sends whatever was played since. No conflict is shown.
 - **Holiday switched on mid-round.** The server marks such a save with the
   device revision it was based on (`parentBase`). The device adds the holiday to
-  its own save instead of asking which game to keep.
+  its own save instead of asking which game to keep. The time of each switch is
+  kept too (`holidays`), so a device that hears of a holiday days later does not
+  charge the pets for it. Pets already on holiday on that device are never
+  charged for days before it heard of a switch off.
 - **Fewer uploads.** Mid-round changes wait up to 20 seconds from the first
   one. Wins, losses, purchases and pet changes go after 300 ms, and hiding or
   leaving the page sends at once. The live query no longer returns a device's
