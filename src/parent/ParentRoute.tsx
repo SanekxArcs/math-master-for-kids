@@ -1,6 +1,6 @@
 import { Component, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { UsersRound } from "lucide-react";
+import { Loader2, UsersRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { primaryActionClass, secondaryActionClass, ghostActionClass } from "@/game/GameDialog";
 import { WelcomeShell, WelcomeCard } from "@/game/WelcomeShell";
@@ -8,7 +8,8 @@ import { SetupScreen, LanguagePicker } from "@/game/SetupScreen";
 import { convex } from "@/lib/convex";
 import type { TranslationKey } from "@/i18n/translations";
 import { useI18n } from "@/i18n/useI18n";
-import { useDeviceIdentity } from "@/sync/useSync";
+import { parsePairCode } from "@/pair/pairLink";
+import { useDeviceIdentity, useSyncedSettings } from "@/sync/useSync";
 import { Dashboard } from "./Dashboard";
 import { PairScreen } from "./PairScreen";
 import { useParentSession } from "./useParentSession";
@@ -26,9 +27,36 @@ function ParentApp() {
   const { session, login, logout, expire, error, errorVars, busy } = useParentSession();
   // Someone already signed in goes back to the PIN when that session ends.
   const [mode, setMode] = useState<"choose" | "login" | "create">(params.has("code") || session ? "login" : params.has("new") ? "create" : "choose");
+  // Creating links this device before the sign-in that follows it is done.
+  const [creating, setCreating] = useState(false);
   const { identity, claim } = useDeviceIdentity();
+  // The parent may have made a new code elsewhere, and here it cannot be typed.
+  const { pairCode: currentCode } = useSyncedSettings(session ? null : identity);
 
   if (!session) {
+    if (identity === undefined) return (
+      <main className="flex min-h-dvh items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" aria-label={t("loading")} />
+      </main>
+    );
+    // A device with a child's profile asks for that profile's PIN and offers
+    // nothing else. Another profile takes signing this device out first, from
+    // inside the dashboard: otherwise a child can make one with easier sums.
+    if (identity && !creating) {
+      const own = currentCode ?? identity.pairCode;
+      // A scanned code still opens another child's dashboard, PIN and all. The
+      // game on this device stays with its own profile.
+      const scanned = parsePairCode(params.get("code") ?? "");
+      return (
+        <PairScreen
+          onSubmit={login}
+          error={error}
+          errorVars={errorVars}
+          busy={busy}
+          device={scanned && scanned !== own ? null : { pairCode: own, name: identity.name }}
+        />
+      );
+    }
     if (mode === "choose") return <WelcomeShell top={<LanguagePicker />}>
       <WelcomeCard hero={<UsersRound className="size-10 text-primary" />} className="space-y-4 text-center">
         <h1 className="font-display text-3xl font-black">{t("parentWelcome")}</h1>
@@ -40,11 +68,16 @@ function ParentApp() {
     </WelcomeShell>;
     if (mode === "create") return <SetupScreen parentSetup onBack={() => setMode("choose")}
       onCreate={async (name, pin, locale, avatar) => {
-        const next = await claim(name, pin, locale, avatar);
-        // Creation succeeded even if sign-in then loses the connection. Retry
-        // login for the existing profile instead of creating another account.
-        await login(next.pairCode, pin);
-        setMode("login");
+        setCreating(true);
+        try {
+          const next = await claim(name, pin, locale, avatar);
+          // Creation succeeded even if sign-in then loses the connection. Retry
+          // login for the existing profile instead of creating another account.
+          await login(next.pairCode, pin);
+          setMode("login");
+        } finally {
+          setCreating(false);
+        }
       }} />;
     return (
       <PairScreen
@@ -52,9 +85,6 @@ function ParentApp() {
         error={error}
         errorVars={errorVars}
         busy={busy}
-        // On the child's own tablet the code is already known, so the parent
-        // only has to prove they are the parent.
-        knownCode={identity?.pairCode ?? null}
         onBack={() => setMode("choose")}
       />
     );

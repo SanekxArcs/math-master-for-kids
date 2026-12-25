@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CircleHelp, KeyRound, Menu, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { MotionSetting } from "@/components/MotionSetting";
+import { UpdateButton } from "@/components/UpdateButton";
 import { useI18n } from "@/i18n/useI18n";
 import { QrCode } from "@/pair/QrCode";
 import { BackupButton } from "@/sync/BackupButton";
@@ -55,6 +56,7 @@ export function GameMenu({
             <MotionSetting />
             <BackupButton />
           </div>
+          <UpdateButton />
         </div>
         <button type="button" onClick={onClose} className={cn(primaryActionClass, "mt-5")}>
           {t("keepPlaying")}

@@ -1,4 +1,5 @@
 import { MotionSetting } from "@/components/MotionSetting";
+import { UpdateButton } from "@/components/UpdateButton";
 import { memo } from "react";
 import { motion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ export function WelcomeShell({ children, top }: { children: React.ReactNode; top
         {top}
         {children}
         <MotionSetting />
+        <UpdateButton />
       </div>
     </main>
   );

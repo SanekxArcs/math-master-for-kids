@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2, Lock } from "lucide-react";
 import { convex } from "@/lib/convex";
 import { isLang } from "@/i18n/translations";
@@ -12,7 +12,6 @@ import { parsePairCode } from "@/pair/pairLink";
 import { lockParentAccess } from "@/sync/parentAccess";
 import { useLocalSettings } from "./useLocalSettings";
 import { WelcomeCard, WelcomeShell } from "./WelcomeShell";
-import { ghostActionClass } from "./GameDialog";
 
 const PetsScreen = lazy(() => import("@/pets/PetsScreen").then((module) => ({ default: module.PetsScreen })));
 const GameScreen = lazy(() => import("./GameScreen").then((module) => ({ default: module.GameScreen })));
@@ -110,7 +109,6 @@ function SyncedGame({ view }: { view: PlayView }) {
         <WelcomeCard hero={<Lock className="size-10 text-primary" aria-hidden />} className="space-y-4 text-center">
           <h1 className="font-display text-2xl font-black">{t("adminBlocked")}</h1>
           <p role="status" className="text-sm text-muted-foreground">{t("accountBlocked")}</p>
-          <Link to="/" className={ghostActionClass}>{t("chooseRoleAgain")}</Link>
         </WelcomeCard>
       </WelcomeShell>
     );

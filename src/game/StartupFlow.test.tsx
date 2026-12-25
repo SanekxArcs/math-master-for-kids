@@ -8,7 +8,9 @@ import { StartScreen } from "./StartScreen";
 import { PlayRoute } from "./PlayRoute";
 import { ParentRoute } from "@/parent/ParentRoute";
 
+type Device = { profileId: string; pairCode: string; deviceToken: string; name: string };
 const actions = vi.hoisted(() => ({ claim: vi.fn(), link: vi.fn(), login: vi.fn() }));
+const stored = vi.hoisted(() => ({ identity: null as unknown, pairCode: null as string | null, blocked: false }));
 vi.mock("@/lib/convex", () => ({ convex: {} }));
 vi.mock("@/sync/BackupSync", () => ({ BackupSync: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/sync/useFactStats", () => ({ useFactStats: () => ({ getStats: () => new Map(), recordFacts: () => {} }) }));
@@ -19,13 +21,13 @@ vi.mock("@/sync/useSync", async () => {
   const { DEFAULT_SETTINGS: settings } = await import("@/engine");
   return {
     useDeviceIdentity: () => {
-      const [identity, setIdentity] = useState<null | { profileId: string; pairCode: string; deviceToken: string; name: string }>(null);
+      const [identity, setIdentity] = useState(stored.identity as Device | null | undefined);
       const next = { profileId: "child-a", pairCode: "ABC234", deviceToken: "t1", name: "Ada" };
       return { identity, unlink: vi.fn(),
         claim: async (...args: unknown[]) => { actions.claim(...args); setIdentity(next); return next; },
         link: async (...args: unknown[]) => { actions.link(...args); setIdentity(next); return next; } };
     },
-    useSyncedSettings: () => ({ settings, locale: "en", unlinked: false }),
+    useSyncedSettings: () => ({ settings, locale: "en", unlinked: false, blocked: stored.blocked, pairCode: stored.pairCode }),
     useOutboxSync: () => ({ record: vi.fn(), status: { pending: 0, online: true, syncing: false, lastError: null, unlinked: false } }),
   };
 });
@@ -52,7 +54,7 @@ function open(path = "/") {
 }
 
 describe("child and parent entry paths", () => {
-  beforeEach(() => { vi.clearAllMocks(); actions.login.mockReset(); });
+  beforeEach(() => { vi.clearAllMocks(); actions.login.mockReset(); stored.identity = null; stored.pairCode = null; stored.blocked = false; });
 
   it("starts with the logo and two role choices, without registration fields", () => {
     open();
@@ -118,9 +120,59 @@ describe("child and parent entry paths", () => {
     await user.type(screen.getByLabelText(/Parent PIN/), "1234");
     await user.type(screen.getByLabelText("Repeat"), "1234");
     await user.click(screen.getByRole("button", { name: "Create a child’s profile" }));
-    expect(await screen.findByLabelText("Pairing code")).toHaveValue("ABC234");
+    expect(await screen.findByText("Enter the PIN for Ada's profile.")).toBeInTheDocument();
     expect(actions.claim).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Create a child’s profile" })).toBeNull();
+  });
+
+  describe("on a device that already has a child's profile", () => {
+    beforeEach(() => { stored.identity = { profileId: "child-a", pairCode: "ABC234", deviceToken: "t1", name: "Ada" }; });
+
+    it.each(["/", "/?restore=XYZ234", "/play?restore=XYZ234"])("opens the game straight away from %s", async (path) => {
+      open(path);
+      expect(await screen.findByRole("dialog", { name: "How to play" }, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Parent" })).toBeNull();
+      expect(actions.link).not.toHaveBeenCalled();
+    });
+
+    it("waits for the stored profile instead of flashing the choice", () => {
+      stored.identity = undefined;
+      open("/");
+      expect(screen.getByLabelText(/Loading/)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Child" })).toBeNull();
+    });
+
+    it.each(["/parent", "/parent?new=1", "/parent?code=ABC234"])("asks only for the PIN at %s", async (path) => {
+      const user = userEvent.setup(); open(path);
+      expect(screen.queryByLabelText("Pairing code")).toBeNull();
+      expect(screen.queryByLabelText("Name")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Create a child’s profile" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Back to the game" })).toHaveAttribute("href", "/");
+      await user.type(screen.getByLabelText("PIN"), "123456");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+      expect(actions.login).toHaveBeenCalledWith("ABC234", "123456");
+    });
+
+    it("signs in with the current code after the parent made a new one elsewhere", async () => {
+      stored.pairCode = "NEW234";
+      const user = userEvent.setup(); open("/parent");
+      await user.type(screen.getByLabelText("PIN"), "123456");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+      expect(actions.login).toHaveBeenCalledWith("NEW234", "123456");
+    });
+
+    it("still opens another child's dashboard from a scanned code", () => {
+      open("/parent?code=XYZ234");
+      expect(screen.getByLabelText("Pairing code")).toHaveValue("XYZ234");
+      expect(screen.queryByRole("button", { name: "Create a child’s profile" })).toBeNull();
+    });
+
+    it("gives no way to another profile from a blocked one", () => {
+      stored.blocked = true;
+      open("/");
+      expect(screen.getByRole("status")).toBeInTheDocument();
+      expect(screen.queryByRole("link")).toBeNull();
+    });
   });
 
   it("preserves a legacy scanned game link", () => {

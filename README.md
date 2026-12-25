@@ -69,6 +69,7 @@ No emails, no passwords for kids.
 - The child's device links with the code alone, shown as a QR code that opens a `/pair` link. Scanning uses the Barcode Detection API with a jsQR fallback.
 - A new PIN or a new pairing code leaves linked devices connected. A new code stops the old one from linking anything else.
 - After five wrong PINs the login waits 5 minutes, then 15, 30 and at most 60. It always opens again by itself.
+- A linked device opens straight into the game, and its parent page asks only for that profile's PIN. Using or creating another profile there takes signing the device out first, from inside the dashboard.
 - The parent dashboard needs code plus PIN. Its session lives only in that browser tab, and opening child mode revokes it.
 
 An owner page at `/admin` behind a password shows usage and live activity, and can block, unblock or delete profiles and reset a forgotten parent PIN. A blocked child's device keeps its credentials and unsent answers, and carries on once unblocked. The first login forces a password change, and logins are rate-limited and lock after too many attempts.
@@ -85,6 +86,8 @@ The app is a PWA and keeps working with no network. Durability comes from the da
 - Mid-round changes are sent together, at most 20 seconds late. A win or a purchase is sent at once, and the page saves the moment it goes hidden. A fresh device waits for its first restore before play.
 
 Tabs left open across a deploy are handled too. If a lazy chunk is gone, the page updates the service worker and reloads once, never while offline and never losing game data. The worker refreshes open parent and admin tabs on activation but leaves an active game alone.
+
+**Update the app**, in the game menu and on the start and sign-in screens, loads a new release at once: it drops the service worker and the cached files, then reloads. The profile, the save and unsent answers stay, and it does nothing without a connection.
 
 The app also runs with no Convex backend configured, as a purely local game.
 
@@ -115,7 +118,7 @@ Deploy the Convex backend before the frontend. New snapshot fields are optional,
 
 | Route | Page |
 |---|---|
-| `/` | Start: logo, language, Child or Parent |
+| `/` | Start: logo, language, Child or Parent. A linked device goes straight to `/play` |
 | `/play` | The game |
 | `/pets` | Pets, shop and wardrobe |
 | `/pair` | Landing page for a scanned QR code |

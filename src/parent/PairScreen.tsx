@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { motion } from "@/lib/motion";
 import { ArrowLeft, LineChart, Loader2, Lock } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -15,26 +15,19 @@ interface PairScreenProps {
   error: TranslationKey | null;
   errorVars?: Record<string, number> | undefined;
   busy: boolean;
-  /** Filled in when the dashboard is opened on the child's own device. */
-  knownCode?: string | null;
+  /** The child whose profile this device holds: then only the PIN is asked for. */
+  device?: { pairCode: string; name: string } | null;
   onBack?: () => void;
 }
 
-export function PairScreen({ onSubmit, error, errorVars, busy, knownCode, onBack }: PairScreenProps) {
+export function PairScreen({ onSubmit, error, errorVars, busy, device = null, onBack }: PairScreenProps) {
   const { t } = useI18n();
-  // Arriving from a scanned QR code: its code wins over this device's own.
+  // Arriving from a scanned QR code.
   const [params] = useSearchParams();
   const fromLink = parsePairCode(params.get("code") ?? "");
-  const [pairCode, setPairCode] = useState(fromLink ?? knownCode ?? "");
+  const [typedCode, setTypedCode] = useState(fromLink ?? "");
+  const pairCode = device?.pairCode ?? typedCode;
   const [pin, setPin] = useState("");
-  const [edited, setEdited] = useState(fromLink !== null);
-
-  // `knownCode` is read out of IndexedDB, so it arrives after the first render —
-  // a `useState` initial value would capture the empty string and never update.
-  // `edited` makes sure this never overwrites something the parent has typed.
-  useEffect(() => {
-    if (!edited && knownCode) setPairCode(knownCode);
-  }, [knownCode, edited]);
 
   const ready = pairCode.length === 6 && pin.length >= 4 && !busy;
 
@@ -52,11 +45,11 @@ export function PairScreen({ onSubmit, error, errorVars, busy, knownCode, onBack
         <div className="text-center">
           <h1 className="font-display text-3xl font-black">{t("parentDashboard")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {knownCode ? t("onThisDevice") : t("pairBlurb")}
+            {device ? t("onThisDevice", { name: device.name }) : t("pairBlurb")}
           </p>
         </div>
 
-        <div className="space-y-2">
+        {!device && <div className="space-y-2">
           <label htmlFor="pair-code" className={labelClass}>
             {t("pairingCode")}
           </label>
@@ -64,10 +57,9 @@ export function PairScreen({ onSubmit, error, errorVars, busy, knownCode, onBack
             id="pair-code"
             value={pairCode}
             onChange={(event) => {
-              setEdited(true);
               // The code alphabet is uppercase and unambiguous; normalising here
               // means a parent reading it off a screen never fails on case.
-              setPairCode(
+              setTypedCode(
                 event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6),
               );
             }}
@@ -77,13 +69,8 @@ export function PairScreen({ onSubmit, error, errorVars, busy, knownCode, onBack
             placeholder="ABC234"
             className={cn(fieldClass, "text-center text-2xl tracking-[0.35em]")}
           />
-          <ScanButton
-            onCode={(code) => {
-              setEdited(true);
-              setPairCode(code);
-            }}
-          />
-        </div>
+          <ScanButton onCode={setTypedCode} />
+        </div>}
 
         <div className="space-y-2">
           <label htmlFor="pin" className={labelClass}>
@@ -96,8 +83,8 @@ export function PairScreen({ onSubmit, error, errorVars, busy, knownCode, onBack
             type="password"
             inputMode="numeric"
             autoComplete="current-password"
-            // On the child's own device the code is already there: straight to the PIN.
-            autoFocus={Boolean(knownCode || fromLink)}
+            // The code is already there: straight to the PIN.
+            autoFocus={Boolean(device || fromLink)}
             className={cn(fieldClass, "text-center text-2xl tracking-[0.4em]")}
           />
         </div>
@@ -125,7 +112,7 @@ export function PairScreen({ onSubmit, error, errorVars, busy, knownCode, onBack
           </button>
           {onBack ? <button type="button" className={ghostActionClass} onClick={onBack}>{t("chooseRoleAgain")}</button> : <Link to="/" className={cn(ghostActionClass, "text-sm")}>
             <ArrowLeft className="size-4" aria-hidden />
-            {t("chooseRoleAgain")}
+            {t("backToGame")}
           </Link>}
         </div>
       </WelcomeCard>
