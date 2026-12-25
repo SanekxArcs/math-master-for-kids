@@ -60,17 +60,17 @@ function SupplyCard({ stable, pet, item, blocked, target, onUse, onBuy }: {
       <span className="text-xs font-black">{name}</span>
       <span className="pet-supply-count">{t("supplyStock", { count })}</span>
     </button>
-    <div className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-1.5">
+    <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-2">
       <label className="text-xs font-bold"><input type="number" min={1} max={Math.max(1, affordable)}
         value={quantity} onChange={e => setQuantity(e.target.value)} onBlur={() => setQuantity(String(amount))}
-        aria-label={t("supplyQuantity", { item: name })} className="w-10 rounded-lg border border-border bg-card px-1 py-1 text-center" /></label>
+        aria-label={t("supplyQuantity", { item: name })} className="min-h-11 w-11 rounded-lg border border-border bg-card px-1 py-1 text-center text-base" /></label>
       <button type="button" disabled={affordable < 1} onClick={() => { onBuy(item, amount); setQuantity("1"); }}
         aria-label={t("buyItem", { item: name, price: item.price * amount })}
-        className="flex min-h-9 items-center justify-center gap-1 rounded-lg bg-primary px-2 py-1 text-xs font-black text-primary-foreground disabled:opacity-50">
-        {t("supplyBuy")} <CoinIcon className="size-3.5" />{item.price * amount}
+        className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-primary px-1 py-1 text-sm font-black text-primary-foreground disabled:opacity-50">
+        {t("supplyBuy")} <CoinIcon className="size-3.5 shrink-0" />{item.price * amount}
       </button>
     </div>
-    {affordable < 1 && <p className="text-center text-[10px] text-muted-foreground">{t("needMore", { coins: item.price - stable.coins })}</p>}
+    {affordable < 1 && <p className="text-center text-xs text-muted-foreground">{t("needMore", { coins: item.price - stable.coins })}</p>}
     {ghost && createPortal(<span aria-hidden className="pet-supply-ghost" style={{ left: ghost.x, top: ghost.y }}>{ghost.emoji}</span>, document.body)}
   </article>;
 }

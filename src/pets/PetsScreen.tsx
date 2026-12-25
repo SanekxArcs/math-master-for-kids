@@ -801,7 +801,7 @@ function Stall({
           {care && <section id={`pet-shop-${pet.id}`} aria-label={t("careOptions")} className="pet-care-options mt-2 rounded-2xl bg-muted/45 p-2">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground">{t("supplyHint")}</p>
-              <button type="button" aria-label={t("careClose")} onClick={() => setCare(null)} className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-muted"><X className="size-4" aria-hidden /></button>
+              <button type="button" aria-label={t("careClose")} onClick={() => setCare(null)} className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-muted"><X className="size-4" aria-hidden /></button>
             </div>
             <div className="mb-2 grid grid-cols-4 gap-1.5" role="group" aria-label={t("petShop")}>
               {([
