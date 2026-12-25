@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import {
+  DIFFICULTIES,
+  OPS,
   masteryBand,
   strengthNow,
   type Difficulty,
@@ -12,10 +14,6 @@ import {
 import { useI18n } from "@/i18n/useI18n";
 import { cn } from "@/lib/utils";
 import { EmptyNote, OP_KEYS } from "./charts";
-
-const OPS: Op[] = ["add", "sub", "mul", "div"];
-
-const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard", "expert"];
 
 const DIFFICULTY_KEYS = {
   easy: "diffEasy",

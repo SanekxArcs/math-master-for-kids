@@ -2,23 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
 import { checkDevice } from "./auth";
 import { sha256 } from "./sha256.js";
-
-const DEFAULTS = {
-  ops: ["add", "mul"] as ("add" | "sub" | "mul" | "div")[],
-  limit1: 9,
-  limit2: 9,
-  includeZeroOne: false,
-  difficulty: "medium" as const,
-  timerEnabled: false,
-  timerSec: 10,
-  goalEnabled: true,
-  goalTarget: 200,
-  halfHalfEnabled: true,
-  halfHalfCooldownSec: 30,
-  visualHintEnabled: true,
-  soundEnabled: true,
-  adaptive: true,
-};
+import { DEFAULT_SETTINGS } from "../src/engine/types.ts";
 
 export const findByPairCode = internalQuery({
   args: { pairCode: v.string() },
@@ -139,7 +123,7 @@ export const insert = internalMutation({
 
     await ctx.db.insert("settings", {
       profileId,
-      ...DEFAULTS,
+      ...DEFAULT_SETTINGS,
       updatedAt: Date.now(),
       updatedBy: "device",
     });

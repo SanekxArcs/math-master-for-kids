@@ -5,15 +5,13 @@ import { Calculator, Check, Gauge, Keyboard, LifeBuoy, Loader2, Trophy, Undo2, V
 import { api } from "@convex/_generated/api";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
-import { lossLimit, type Difficulty, type GameSettings, type Op } from "@/engine";
+import { OPS, lossLimit, type Difficulty, type GameSettings, type Op } from "@/engine";
 import { cn } from "@/lib/utils";
 import { LANGS, LANG_LABELS, type TranslationKey } from "@/i18n/translations";
 import { useI18n } from "@/i18n/useI18n";
 import { primaryActionClass } from "@/game/GameDialog";
 import { opLabel } from "./charts";
 import { OP_HUE, OP_SYMBOL, Panel, PanelTitle } from "./ui";
-
-const OPS: Op[] = ["add", "sub", "mul", "div"];
 
 const DIFFICULTIES: { value: Difficulty; label: TranslationKey; hint: TranslationKey; tiles: number }[] = [
   { value: "easy", label: "diffEasy", hint: "diffEasyHint", tiles: 2 },

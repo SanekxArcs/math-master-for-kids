@@ -46,6 +46,20 @@ describe("the stored session", () => {
     expect(readSession(T0 + 30_000)).toEqual(snapshot);
   });
 
+  it.each(["add", "sub", "mul", "div"] as const)("brings back a saved %s question", (op) => {
+    const question = { ...snapshot.question, problem: { ...snapshot.question.problem, op } };
+    writeSession({ ...snapshot, question });
+    expect(readSession(T0)?.question).toEqual(question);
+  });
+
+  it("drops a question with an unknown operation, but keeps the score", () => {
+    const question = { ...snapshot.question, problem: { ...snapshot.question.problem, op: "mod" } };
+    writeSession({ ...snapshot, question } as never);
+    const restored = readSession(T0);
+    expect(restored?.question).toBeNull();
+    expect(restored?.score).toEqual(snapshot.score);
+  });
+
   it("keeps yesterday's points, but not its streak or its question", () => {
     // A big goal takes several days. Starting from zero each morning made the
     // level impossible for a child who plays ten minutes at a time.

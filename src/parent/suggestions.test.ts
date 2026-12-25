@@ -52,6 +52,12 @@ describe("parent suggestions", () => {
     expect(tough.find((s) => s.kind === "easier")?.patch).toEqual({ difficulty: "easy" });
   });
 
+  it("offers nothing harder than expert, and nothing easier than easy", () => {
+    const at = (difficulty: "easy" | "expert") => ({ ...DEFAULT_SETTINGS, difficulty, timerEnabled: false });
+    expect(kinds({ settings: at("expert"), tuned: answers(40, 38) })).toEqual(["allGood"]);
+    expect(kinds({ settings: at("easy"), tuned: answers(30, 12) })).toEqual(["allGood"]);
+  });
+
   it("waits for enough answers before judging", () => {
     expect(kinds({ tuned: answers(8, 8) })).toEqual(["allGood"]);
   });

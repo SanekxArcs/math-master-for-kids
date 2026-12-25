@@ -1,6 +1,10 @@
-export type Op = "add" | "sub" | "mul" | "div";
+/** Every operation, in the order screens list them. */
+export const OPS = ["add", "sub", "mul", "div"] as const;
+export type Op = (typeof OPS)[number];
 
-export type Difficulty = "easy" | "medium" | "hard" | "expert";
+/** Easiest first: suggestions step along this order. */
+export const DIFFICULTIES = ["easy", "medium", "hard", "expert"] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
 
 /** How the child gives the answer. Expert types; everything else picks a tile. */
 export type AnswerMode = "choice" | "type";

@@ -1,7 +1,6 @@
-import type { Difficulty, GameSettings, Op } from "@/engine";
+import { DIFFICULTIES, type Difficulty, type GameSettings, type Op } from "@/engine";
 
 const DAY = 86_400_000;
-const LADDER: Difficulty[] = ["easy", "medium", "hard", "expert"];
 
 export interface Day {
   day: string;
@@ -77,20 +76,20 @@ export function suggest(input: SuggestionInput): Suggestion[] {
   const current = { ...tuned, accuracy: tuned.total === 0 ? null : tuned.correct / tuned.total };
   const found: Suggestion[] = [];
   const percent = current.accuracy === null ? 0 : Math.round(current.accuracy * 100);
-  const rung = LADDER.indexOf(settings.difficulty);
+  const rung = DIFFICULTIES.indexOf(settings.difficulty);
 
   if (input.lastPlayedAt !== null) {
     const days = Math.floor((input.now - input.lastPlayedAt) / DAY);
     if (days >= 2) found.push({ kind: "idle", params: { days } });
   }
 
-  if (current.accuracy !== null && current.total >= 30 && current.accuracy >= 0.9 && rung < LADDER.length - 1) {
-    const next = LADDER[rung + 1] as Difficulty;
+  if (current.accuracy !== null && current.total >= 30 && current.accuracy >= 0.9 && rung < DIFFICULTIES.length - 1) {
+    const next = DIFFICULTIES[rung + 1] as Difficulty;
     found.push({ kind: "harder", params: { accuracy: percent, difficulty: next }, patch: { difficulty: next } });
   }
 
   if (current.accuracy !== null && current.total >= 20 && current.accuracy < 0.6 && rung > 0) {
-    const easier = LADDER[rung - 1] as Difficulty;
+    const easier = DIFFICULTIES[rung - 1] as Difficulty;
     found.push({ kind: "easier", params: { accuracy: percent, difficulty: easier }, patch: { difficulty: easier } });
   }
 

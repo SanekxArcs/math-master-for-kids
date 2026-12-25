@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { HintModel, Op, Problem, Question, ScoreState } from "@/engine";
+import { OPS, type HintModel, type Op, type Problem, type Question, type ScoreState } from "@/engine";
 import type { SessionSnapshot } from "./useGame";
 import { touchStable } from "./useStable";
 import { profileKey } from "@/sync/profileScope";
@@ -16,7 +16,8 @@ const KEY = "math_master_session";
  */
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
-const OPS: readonly string[] = ["add", "sub", "mul", "div"];
+// Storage holds plain strings, so the list is widened to look them up.
+const KNOWN_OPS: readonly string[] = OPS;
 
 function isNum(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -51,7 +52,7 @@ function toHint(raw: unknown): HintModel | null {
 function toProblem(raw: unknown): Problem | null {
   const source = fields(raw);
   if (!source) return null;
-  if (typeof source.op !== "string" || !OPS.includes(source.op)) return null;
+  if (typeof source.op !== "string" || !KNOWN_OPS.includes(source.op)) return null;
   if (typeof source.prompt !== "string" || source.prompt === "") return null;
   if (![source.a, source.b, source.factA, source.factB, source.answer].every(isNum)) {
     return null;

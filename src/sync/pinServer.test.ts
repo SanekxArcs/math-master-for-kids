@@ -4,6 +4,7 @@ import { changePin, createProfile, deleteChild, linkChildDevice, newPairCode, pa
 import { sha256 } from "../../convex/sha256.js";
 import { deviceAccess } from "../../convex/auth";
 import { settingsForDevice } from "../../convex/attempts";
+import { insert } from "../../convex/profiles";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { call, fakeConvex } from "./fakeConvex";
 
@@ -130,6 +131,21 @@ describe("the parent account", () => {
     expect(t.rows<Doc<"profiles">>("profiles")[1]?.name).toHaveLength(24);
     await expect(call(createProfile, t.ctx, { ...child, avatarEmoji: "<b>" })).rejects.toThrow("Unknown buddy");
     await expect(call(createProfile, t.ctx, { ...child, locale: "xx" })).rejects.toThrow("Unsupported language");
+  });
+
+  it("starts a new child on the standard settings", async () => {
+    const fake = fakeConvex();
+    const { profileId } = await call<{ profileId: string }>(insert, fake.ctx, {
+      name: "Zosia", avatarEmoji: "🐼", pairCode: "XYZ789", pinHash: "h", pinSalt: "s", deviceTokenHash: "d", locale: "uk",
+    });
+    // Written out, so a change to the shared defaults has to be made here on purpose too.
+    expect(fake.rows("settings")).toEqual([{
+      _id: expect.any(String), _creationTime: expect.any(Number), profileId,
+      ops: ["add", "mul"], limit1: 9, limit2: 9, includeZeroOne: false, difficulty: "medium",
+      timerEnabled: false, timerSec: 10, goalEnabled: true, goalTarget: 200,
+      halfHalfEnabled: true, halfHalfCooldownSec: 30, visualHintEnabled: true, soundEnabled: true, adaptive: true,
+      updatedAt: NOW, updatedBy: "device",
+    }]);
   });
 
   it("keeps the child's tablet linked through a new PIN and a new code", async () => {

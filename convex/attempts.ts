@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import { checkDevice, deviceAccess } from "./auth";
 import { EMPTY_FACT, factId, updateFact } from "../src/engine/mastery.ts";
 import { clampAttemptMs } from "../src/engine/timing.ts";
-import type { Difficulty, Op } from "../src/engine/types.ts";
+import { DIFFICULTIES, OPS, type Difficulty, type Op } from "../src/engine/types.ts";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 
@@ -35,8 +35,9 @@ const MAX_BATCH = 100;
 /** How far ahead of the server a device clock is believed. */
 const MAX_AHEAD_MS = 5 * 60_000;
 
-const OPS = ["add", "sub", "mul", "div"];
-const DIFFICULTIES = ["easy", "medium", "hard", "expert"];
+// Records arrive with plain strings, so the lists are widened to look them up.
+const KNOWN_OPS: readonly string[] = OPS;
+const KNOWN_DIFFICULTIES: readonly string[] = DIFFICULTIES;
 const MODES = ["choice", "type"];
 
 type Answer = Pick<
@@ -55,7 +56,7 @@ type Tuning = Pick<Doc<"settings">, "difficulty" | "difficultyChangedAt"> | null
 function plausible(record: Omit<Doc<"attempts">, "_id" | "_creationTime" | "profileId">): boolean {
   const numbers = [record.a, record.b, record.factA ?? 0, record.factB ?? 0, record.answer,
     record.given ?? 0, record.comboAt, record.pointsDelta, ...record.optionsShown];
-  return OPS.includes(record.op) && DIFFICULTIES.includes(record.difficulty) &&
+  return KNOWN_OPS.includes(record.op) && KNOWN_DIFFICULTIES.includes(record.difficulty) &&
     MODES.includes(record.mode) && record.clientId.length > 0 && record.clientId.length <= 64 &&
     record.prompt.length <= 64 && record.optionsShown.length <= 12 &&
     Number.isFinite(record.createdAt) && record.createdAt > 0 &&
