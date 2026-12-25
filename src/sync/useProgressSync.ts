@@ -102,6 +102,16 @@ function archiveLocal(): void {
     JSON.stringify(toBackup(readStable(), currentLevel())));
 }
 
+/**
+ * Whether only parent holiday switches separate `revision` from the server's.
+ * Each switch adds a revision but keeps `parentBase`, and a device save clears
+ * it, so a device may have started from any revision in between.
+ */
+function onlyHolidaysSince(revision: number | null, next: Remote): boolean {
+  return revision !== null && next.revision !== null && next.parentBase !== undefined &&
+    next.parentBase <= revision && revision < next.revision;
+}
+
 /** Local-first snapshots. Server revisions, rather than device clocks, decide conflicts. */
 export function useProgressSync(identity: IdentityState) {
   const stable = useStable();
@@ -159,7 +169,7 @@ export function useProgressSync(identity: IdentityState) {
     // Already caught up, by an earlier mount or by the live query.
     if (stored && stored.revision === next.revision) { remember(stored); return true; }
     const known = sentAt !== null ? { revision: deviceRevision, savedAt: sentAt }
-      : stored && stored.revision === deviceRevision ? stored : null;
+      : stored && onlyHolidaysSince(stored.revision, next) ? stored : null;
     if (!known) return false;
     if (deviceRevision === next.revision) { remember(known); return true; }
     if (!next.progress) return false;
@@ -223,7 +233,7 @@ export function useProgressSync(identity: IdentityState) {
         (remote.revision ?? 0) <= (base.revision ?? 0) || inFlight.current || conflict) return;
     if (readStable().savedAt === base.savedAt) restore(remote.progress, remote.revision);
     // Mid-round there is nearly always something unsaved; a holiday still lands.
-    else if (remote.parentBase !== undefined && remote.parentBase === base.revision) settle(remote);
+    else if (onlyHolidaysSince(base.revision, remote)) settle(remote);
   }, [ready, base, remote, conflict, restore, settle]);
 
   const push = useCallback(async (force = false) => {

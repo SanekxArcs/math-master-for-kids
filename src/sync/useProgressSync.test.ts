@@ -436,4 +436,78 @@ describe("saving in the middle of a round", () => {
     expect(sent(0)).toMatchObject({ baseRevision: 5, progress: { pets: [{ vacation: true }] } });
     hook.unmount();
   });
+
+  /** The server's copy after the parent switched the holiday, `parentBase` being the last device save. */
+  const holiday = (vacation: boolean, revision: number, parentBase: number) => ({
+    ...backup({ pets: [{ ...newPet("horse", "Bella", T0), vacation }], savedAt: T0 + revision }), revision, parentBase,
+  });
+
+  it("takes in a holiday switched on and off again before the next upload", async () => {
+    const hook = renderHook(() => useProgressSync(identity));
+    answer(1);
+    remote.value = holiday(true, 5, 4);
+    hook.rerender();
+    expect(local().pets[0]?.vacation).toBe(true);
+    remote.value = holiday(false, 6, 4);
+    hook.rerender();
+    expect(hook.result.current.conflict).toBeNull();
+    expect(local().pets[0]?.vacation).toBe(false);
+    expect(readSession()?.score.correct).toBe(1);
+    await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS));
+    expect(sent(0)).toMatchObject({ baseRevision: 6, progress: { pets: [{ vacation: false }] } });
+    hook.unmount();
+  });
+
+  it("takes in a second switch after the first was restored and played on", () => {
+    const hook = renderHook(() => useProgressSync(identity));
+    remote.value = holiday(true, 5, 4);
+    hook.rerender();
+    expect(local().pets[0]?.vacation).toBe(true);
+    answer(1);
+    remote.value = holiday(false, 6, 4);
+    hook.rerender();
+    expect(hook.result.current.conflict).toBeNull();
+    expect(local().pets[0]?.vacation).toBe(false);
+    expect(readSession()?.score.correct).toBe(1);
+    hook.unmount();
+  });
+
+  it("takes in a second switch made while the app was closed", () => {
+    const hook = renderHook(() => useProgressSync(identity));
+    remote.value = holiday(true, 5, 4);
+    hook.rerender();
+    save.mockRejectedValue(new Error("offline"));
+    answer(1);
+    hook.unmount();
+    remote.value = holiday(false, 6, 4);
+    const again = renderHook(() => useProgressSync(identity));
+    expect(again.result.current.conflict).toBeNull();
+    expect(local().pets[0]?.vacation).toBe(false);
+    expect(readSession()?.score.correct).toBe(1);
+    again.unmount();
+  });
+
+  it("still asks when another device saved before the holiday", async () => {
+    remote.value = { ...backup(), revision: 6 };
+    const hook = renderHook(() => useProgressSync(identity));
+    answer(1);
+    remote.value = holiday(true, 8, 7);
+    save.mockResolvedValue({ ...holiday(true, 8, 7), status: "conflict" });
+    hook.rerender();
+    await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS));
+    expect(hook.result.current.conflict?.revision).toBe(8);
+    hook.unmount();
+  });
+
+  it("still asks when this device started before there was any backup", async () => {
+    remote.value = { status: "ok", progress: null, revision: null };
+    const hook = renderHook(() => useProgressSync(identity));
+    answer(1);
+    remote.value = holiday(true, 1, 0);
+    save.mockResolvedValue({ ...holiday(true, 1, 0), status: "conflict" });
+    hook.rerender();
+    await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS));
+    expect(hook.result.current.conflict?.revision).toBe(1);
+    hook.unmount();
+  });
 });
