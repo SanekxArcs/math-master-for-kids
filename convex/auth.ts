@@ -77,15 +77,3 @@ export async function deviceAccess(
     .unique();
   return linked ? known : { status: "unlinked" };
 }
-
-/** The kid's device proves itself with a secret issued when the profile was made. */
-export async function requireDevice(
-  ctx: QueryCtx | MutationCtx,
-  profileId: Id<"profiles">,
-  deviceToken: string,
-): Promise<Doc<"profiles">> {
-  if (!(await ctx.db.get(profileId))) throw new ConvexError("Unknown profile");
-  const profile = await checkDevice(ctx, profileId, deviceToken);
-  if (!profile) throw new ConvexError("Device is not linked to this profile");
-  return profile;
-}

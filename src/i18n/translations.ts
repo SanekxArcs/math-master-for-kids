@@ -385,12 +385,8 @@ const en = {
   parentLogin: "I'm a parent — see progress",
   couldNotCreate: "Could not create the profile",
   language: "Language",
-  writeThisDown: "Write this down",
-  pairCodeBlurb:
-    "This is {name}'s pairing code. You need it, plus your PIN, to open the dashboard from any other device.",
   copyCode: "Copy code",
   copied: "Copied",
-  pairCodeFindAgain: "You can find it again on this device: open the menu in the corner of the game.",
   gotIt: "Got it",
   onThisDevice: "Enter the PIN for {name}'s profile.",
 
@@ -1061,12 +1057,8 @@ const pl: Record<TranslationKey, string> = {
   parentLogin: "Jestem rodzicem — zobacz postępy",
   couldNotCreate: "Nie udało się utworzyć profilu",
   language: "Język",
-  writeThisDown: "Zapisz to sobie",
-  pairCodeBlurb:
-    "To kod parowania dla: {name}. Razem z PIN-em otwiera panel rodzica na każdym innym urządzeniu.",
   copyCode: "Kopiuj kod",
   copied: "Skopiowano",
-  pairCodeFindAgain: "Znajdziesz go ponownie na tym urządzeniu: otwórz menu w rogu gry.",
   gotIt: "Rozumiem",
   onThisDevice: "Wpisz PIN do profilu dziecka ({name}).",
 
@@ -1729,12 +1721,8 @@ const uk: Record<TranslationKey, string> = {
   parentLogin: "Я з батьків — переглянути прогрес",
   couldNotCreate: "Не вдалося створити профіль",
   language: "Мова",
-  writeThisDown: "Запишіть це",
-  pairCodeBlurb:
-    "Це код прив'язки для: {name}. Разом із PIN-кодом він відкриває панель батьків на будь-якому іншому пристрої.",
   copyCode: "Копіювати код",
   copied: "Скопійовано",
-  pairCodeFindAgain: "Його можна знайти знову на цьому пристрої: відкрий меню в кутку гри.",
   gotIt: "Зрозуміло",
   onThisDevice: "Введіть PIN до профілю дитини ({name}).",
 
