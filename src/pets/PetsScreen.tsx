@@ -328,7 +328,14 @@ function NameField({
 function PetTabs({ stable, active, onAdd }: { stable: Stable; active: Pet; onAdd: () => void }) {
   const { t } = useI18n();
   const strip = useRef<HTMLElement>(null);
-  useEffect(() => { if (strip.current) strip.current.scrollLeft = 0; }, [stable.favoriteId]);
+  // The chosen pet's tab is always on screen: with a few pets it could sit past the edge.
+  useEffect(() => {
+    const nav = strip.current;
+    const tab = nav?.querySelector("[aria-pressed=true]")?.getBoundingClientRect();
+    if (!nav || !tab) return;
+    const box = nav.getBoundingClientRect();
+    nav.scrollLeft += tab.left + tab.width / 2 - (box.left + box.width / 2);
+  }, [active.id, stable.favoriteId]);
   const canAddMore = stable.pets.length < SPECIES_ORDER.length;
 
   return (
@@ -817,11 +824,11 @@ function Stall({
             {care === "play" && <div className="mb-2 grid grid-cols-2 gap-2">
               <button type="button" onClick={pat} disabled={!petReady || asleep || pet.vacation} className="pet-care-choice bg-secondary disabled:opacity-50">
                 <Hand className="size-5" aria-hidden /><span>{t("petHorse")}</span>
-                <span className="text-[10px] text-muted-foreground">{petReady ? t("careFree") : t("petAgainIn", { minutes: petMinutes })}</span>
+                <span className="text-xs text-muted-foreground">{petReady ? t("careFree") : t("petAgainIn", { minutes: petMinutes })}</span>
               </button>
               <button type="button" onClick={() => { setCare(null); setGame("ready"); }} disabled={!playReady || asleep || pet.vacation || game !== null} className="pet-care-choice bg-secondary disabled:opacity-50">
                 <span className="text-xl" aria-hidden>🎾</span><span>{t("playCatch")}</span>
-                <span className="text-[10px] text-muted-foreground">{playReady ? t("careFree") : t("petAgainIn", { minutes: playMinutes })}</span>
+                <span className="text-xs text-muted-foreground">{playReady ? t("careFree") : t("petAgainIn", { minutes: playMinutes })}</span>
               </button>
             </div>}
             <SupplyShop stable={stable} pet={pet} items={items.filter(item => item.kind === care)}
@@ -938,13 +945,13 @@ function StatBar({ emoji, label, value }: { emoji: string; label: string; value:
   const shown = Math.round(value);
   const tone = value < 25 ? "bg-wrong" : value < 50 ? "bg-combo" : "bg-correct";
   return (
-    <div className="pet-stat flex w-8 flex-col items-center gap-1 rounded-full border border-white/35 bg-card/75 px-1 py-1.5 shadow-[0_3px_12px_oklch(0_0_0/0.15)] backdrop-blur-sm" title={`${label}: ${shown}%`}>
+    <div className="pet-stat flex w-9 flex-col items-center gap-1 rounded-full border border-white/35 bg-card/75 px-1 py-1.5 shadow-[0_3px_12px_oklch(0_0_0/0.15)] backdrop-blur-sm" title={`${label}: ${shown}%`}>
       <span className="flex size-5 items-center justify-center rounded-full bg-white/65 text-sm leading-none shadow-sm dark:bg-white/15" aria-hidden>{emoji}</span>
       <div className="relative h-12 w-1.5 overflow-hidden rounded-full bg-black/15 shadow-inner"
         role="progressbar" aria-label={label} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={100} aria-orientation="vertical">
         <div className={cn("absolute inset-x-0 bottom-0 rounded-full transition-[height,background-color] duration-300", tone)} style={{ height: `${Math.max(4, Math.min(100, value))}%` }} />
       </div>
-      <span className={cn("text-[10px] font-black leading-none tabular-nums", value < 25 ? "text-wrong" : "text-foreground/75")} aria-hidden>{shown}</span>
+      <span className={cn("text-xs font-black leading-none tabular-nums", value < 25 ? "text-wrong" : "text-foreground/75")} aria-hidden>{shown}</span>
     </div>
   );
 }

@@ -32,7 +32,7 @@ export function LanguagePicker() {
             type="button"
             onClick={() => setLang(code)}
             aria-pressed={lang === code}
-            className="relative rounded-full px-3 py-1.5 text-sm font-bold transition-colors focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
+            className="relative min-h-11 min-w-11 rounded-full px-3 py-1.5 text-sm font-bold transition-colors focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
           >
             {/* One highlight that slides between the options. */}
             {lang === code && (

@@ -96,15 +96,15 @@ export function DialogTitle({ children, className }: { children: React.ReactNode
 
 /** The one thing to do next: big, 3D, pressable — the dock's centre button in bar form. */
 export const primaryActionClass =
-  "flex w-full items-center justify-center gap-2 rounded-lg border-b-[6px] border-black/20 bg-linear-to-b from-primary to-primary/80 py-4 font-display text-xl font-black text-primary-foreground shadow-[0_10px_24px_-10px_var(--primary)] transition-[translate,border-width] duration-150 hover:-translate-y-0.5 active:translate-y-1 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";
+  "flex w-full items-center justify-center gap-2 rounded-lg px-4 [&>svg]:shrink-0 border-b-[6px] border-black/20 bg-linear-to-b from-primary to-primary/80 py-4 font-display text-xl font-black text-primary-foreground shadow-[0_10px_24px_-10px_var(--primary)] transition-[translate,border-width] duration-150 hover:-translate-y-0.5 active:translate-y-1 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";
 
 /** A real alternative, but not the suggested one. */
 export const secondaryActionClass =
-  "flex w-full items-center justify-center gap-2 rounded-lg border border-border/70 border-b-4 border-b-black/10 bg-secondary py-3 font-display text-lg font-bold text-secondary-foreground transition-[translate,border-width] duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";
+  "flex w-full items-center justify-center gap-2 rounded-lg px-4 [&>svg]:shrink-0 border border-border/70 border-b-4 border-b-black/10 bg-secondary py-3 font-display text-lg font-bold text-secondary-foreground transition-[translate,border-width] duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";
 
 /** The quiet way out. */
 export const ghostActionClass =
-  "flex w-full items-center justify-center gap-2 rounded-lg py-3 font-display font-bold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";
+  "flex w-full items-center justify-center gap-2 rounded-lg px-4 [&>svg]:shrink-0 py-3 font-display font-bold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none";
 
 /**
  * The session in four numbers, each counted up from 0 as the card opens so the

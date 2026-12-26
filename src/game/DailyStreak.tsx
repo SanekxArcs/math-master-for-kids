@@ -17,7 +17,8 @@ export function DailyStreak({ stable, expanded = false, onClick }: { stable: Sta
   const title = t("dailyStreakTitle", { days: daily.days });
   const note = daily.claimed ? t("dailyStreakClaimed", { coins: daily.bonus }) : t("dailyStreakAvailable", { coins: daily.bonus, done: Math.min(practisedToday(now), DAILY_PRACTICE), goal: DAILY_PRACTICE });
   if (!expanded && !details) return <button type="button" onClick={onClick ?? (() => setDetails(true))} aria-label={`${title}. ${note}`}
-    className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl border border-combo/25 bg-combo/10 px-3 py-1.5 text-xs font-bold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring">
+    // Tappable 44px tall, though the row itself stays slim.
+    className="relative flex w-full after:absolute after:inset-x-0 after:-inset-y-2 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl border border-combo/25 bg-combo/10 px-3 py-1.5 text-xs font-bold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring">
     <span>🔥 {title}</span><span className="text-combo-foreground dark:text-combo">{note}</span>
   </button>;
   return <section aria-label={title} className="mt-4 rounded-xl border border-combo/30 bg-combo/10 p-3">
