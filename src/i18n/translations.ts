@@ -1864,7 +1864,7 @@ const uk: Record<TranslationKey, string> = {
   moodGone: "{name} зараз у ветеринара: треба підлікуватися.",
   reviveBlurb: "Ветеринар дбає про {name}. Збери {price} {price|one:монету|few:монети|many:монет|other:монети}, щоб забрати {name} додому.",
   revive: "Додому: {name}",
-  needMore: "ще {coins}",
+  needMore: "бракує {coins}",
   itemFull: "Досить",
   coinsEarned: "+{coins} {coins|one:монета|few:монети|many:монет|other:монети}",
   dailyBonus: "+{coins} бонус за сьогодні!",

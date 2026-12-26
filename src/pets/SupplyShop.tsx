@@ -70,7 +70,7 @@ function SupplyCard({ stable, pet, item, blocked, target, onUse, onBuy }: {
         {t("supplyBuy")} <CoinIcon className="size-3.5 shrink-0" />{item.price * amount}
       </button>
     </div>
-    {affordable < 1 && <p className="text-center text-xs text-muted-foreground">{t("needMore", { coins: item.price - stable.coins })}</p>}
+    {affordable < 1 && <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">{t("needMore", { coins: item.price - stable.coins })}<CoinIcon className="size-3.5 shrink-0" /></p>}
     {ghost && createPortal(<span aria-hidden className="pet-supply-ghost" style={{ left: ghost.x, top: ghost.y }}>{ghost.emoji}</span>, document.body)}
   </article>;
 }
