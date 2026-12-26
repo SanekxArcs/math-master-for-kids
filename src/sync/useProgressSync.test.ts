@@ -519,6 +519,12 @@ describe("saving in the middle of a round", () => {
     hook.rerender();
     await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS));
     expect(hook.result.current.conflict?.revision).toBe(8);
+    // Keeping this game turns down the other device's, not the parent's holiday.
+    save.mockResolvedValue({ status: "ok", applied: true, revision: 9 });
+    act(() => hook.result.current.chooseDevice());
+    expect(readSession()?.score.correct).toBe(1);
+    await act(async () => vi.advanceTimersByTime(ROUND_SAVE_MS));
+    expect(save.mock.calls.at(-1)?.[0]).toMatchObject({ baseRevision: 8, progress: { pets: [{ vacation: true }] } });
     hook.unmount();
   });
 

@@ -338,6 +338,11 @@ export function useProgressSync(identity: IdentityState) {
     try {
       archiveLocal();
       if (conflict.progress) localStorage.setItem(profileKey("math_master_cloud_recovery_" + Date.now()), JSON.stringify(conflict.progress));
+      // Another device's game is turned down, but not the parent's holiday on top of it.
+      if (conflict.progress && conflict.parentBase !== undefined) {
+        const { parentBase } = conflict;
+        updateStable((current) => addHolidays(current, conflict, parentBase, Date.now()));
+      }
       remember({ revision: conflict.revision, savedAt: -1 }); setConflict(null);
     } catch { setFailed(true); }
   };

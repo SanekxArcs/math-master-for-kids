@@ -69,7 +69,8 @@ between physical devices.
   its own save instead of asking which game to keep. The time of each switch is
   kept too (`holidays`), so a device that hears of a holiday days later does not
   charge the pets for it. Pets already on holiday on that device are never
-  charged for days before it heard of a switch off.
+  charged for days before it heard of a switch off. When another device had
+  saved too and the family keeps this device's game, the holiday is still added.
 - **Fewer uploads.** Mid-round changes wait up to 20 seconds from the first
   one. Wins, losses, purchases and pet changes go after 300 ms, and hiding or
   leaving the page sends at once. The live query no longer returns a device's
