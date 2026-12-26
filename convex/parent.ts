@@ -7,6 +7,7 @@ import { addToDay, emptyDay, localDay } from "./attempts";
 import { LOCALES, requireParent } from "./auth";
 import { AVATARS, CHILD_NAME_MAX } from "../src/engine/account.ts";
 import { NEW_STABLE, setVacation } from "../src/engine/pet";
+import { SETTING_LIMITS } from "../src/engine/types.ts";
 import { settingsPatchFields } from "./schema";
 import { sha256 } from "./sha256.js";
 
@@ -416,7 +417,8 @@ export const updateSettings = mutation({
     if (next.ops !== undefined && next.ops.length === 0) {
       throw new ConvexError("Pick at least one operation");
     }
-    for (const [key, bounds] of Object.entries(LIMITS)) {
+    // Clamped here too, so a hand-crafted request cannot set limit1 to -5.
+    for (const [key, bounds] of Object.entries(SETTING_LIMITS)) {
       const value = next[key as keyof typeof next];
       if (typeof value === "number") {
         (next as Record<string, unknown>)[key] = Math.min(
@@ -435,15 +437,6 @@ export const updateSettings = mutation({
     });
   },
 });
-
-/** Server-side clamps, so a hand-crafted request cannot set limit1 to -5. */
-const LIMITS = {
-  limit1: { min: 1, max: 100 },
-  limit2: { min: 1, max: 100 },
-  timerSec: { min: 3, max: 120 },
-  goalTarget: { min: 20, max: 10000 },
-  halfHalfCooldownSec: { min: 0, max: 600 },
-} as const;
 
 /** Pause care without deleting ownership, supplies or progress. */
 export const vacation = mutation({

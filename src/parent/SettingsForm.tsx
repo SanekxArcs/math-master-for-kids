@@ -5,7 +5,7 @@ import { Calculator, Check, Gauge, Keyboard, LifeBuoy, Loader2, Trophy, Undo2, V
 import { api } from "@convex/_generated/api";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
-import { OPS, lossLimit, type Difficulty, type GameSettings, type Op } from "@/engine";
+import { OPS, SETTING_LIMITS, lossLimit, type Difficulty, type GameSettings, type Op } from "@/engine";
 import { cn } from "@/lib/utils";
 import { LANGS, LANG_LABELS, type TranslationKey } from "@/i18n/translations";
 import { useI18n } from "@/i18n/useI18n";
@@ -162,16 +162,14 @@ export function SettingsForm({ token, settings, locale, name }: SettingsFormProp
           <SliderField
             label={t("biggestFirst")}
             value={draft.limit1}
-            min={1}
-            max={100}
+            {...SETTING_LIMITS.limit1}
             presets={RANGE_PRESETS}
             onChange={(value) => set("limit1", value)}
           />
           <SliderField
             label={t("biggestSecond")}
             value={draft.limit2}
-            min={1}
-            max={100}
+            {...SETTING_LIMITS.limit2}
             presets={RANGE_PRESETS}
             onChange={(value) => set("limit2", value)}
           />
@@ -249,8 +247,7 @@ export function SettingsForm({ token, settings, locale, name }: SettingsFormProp
             <SliderField
               label={t("pointsToWin")}
               value={draft.goalTarget}
-              min={100}
-              max={10000}
+              {...SETTING_LIMITS.goalTarget}
               step={100}
               presets={GOAL_PRESETS}
               onChange={(value) => set("goalTarget", value)}
@@ -267,8 +264,7 @@ export function SettingsForm({ token, settings, locale, name }: SettingsFormProp
             <SliderField
               label={t("secondsPerQuestion")}
               value={draft.timerSec}
-              min={3}
-              max={60}
+              {...SETTING_LIMITS.timerSec}
               presets={[5, 10, 20, 30]}
               onChange={(value) => set("timerSec", value)}
               format={(value) => t("secondsShort", { seconds: value })}
@@ -291,8 +287,7 @@ export function SettingsForm({ token, settings, locale, name }: SettingsFormProp
             <SliderField
               label={t("waitBetweenUses")}
               value={draft.halfHalfCooldownSec}
-              min={0}
-              max={300}
+              {...SETTING_LIMITS.halfHalfCooldownSec}
               step={5}
               presets={[0, 30, 60, 120]}
               onChange={(value) => set("halfHalfCooldownSec", value)}

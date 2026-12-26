@@ -5,6 +5,7 @@ import { sha256 } from "../../convex/sha256.js";
 import { deviceAccess } from "../../convex/auth";
 import { settingsForDevice } from "../../convex/attempts";
 import { insert } from "../../convex/profiles";
+import { updateSettings } from "../../convex/parent";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { parsePairCode } from "@/pair/pairLink";
 import { call, fakeConvex } from "./fakeConvex";
@@ -147,6 +148,18 @@ describe("the parent account", () => {
       halfHalfEnabled: true, halfHalfCooldownSec: 30, visualHintEnabled: true, soundEnabled: true, adaptive: true,
       updatedAt: NOW, updatedBy: "device",
     }]);
+  });
+
+  it("holds settings to what the parent's form offers", async () => {
+    const t = await setup();
+    const { token } = await t.login("1234");
+    const saved = async (patch: object) => {
+      await call(updateSettings, t.ctx, { token, patch });
+      return t.rows<Doc<"settings">>("settings")[0];
+    };
+    expect(await saved({ timerSec: 999, goalTarget: 1, halfHalfCooldownSec: 999, limit1: -5 }))
+      .toMatchObject({ timerSec: 60, goalTarget: 100, halfHalfCooldownSec: 300, limit1: 1 });
+    expect(await saved({ timerSec: 45 })).toMatchObject({ timerSec: 45, goalTarget: 100 });
   });
 
   it("keeps the child's tablet linked through a new PIN and a new code", async () => {

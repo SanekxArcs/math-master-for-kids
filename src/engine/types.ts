@@ -65,6 +65,15 @@ export interface Question {
   mode: AnswerMode;
 }
 
+/** What the parent can choose. The settings form offers it and the server enforces it. */
+export const SETTING_LIMITS = {
+  limit1: { min: 1, max: 100 },
+  limit2: { min: 1, max: 100 },
+  timerSec: { min: 3, max: 60 },
+  goalTarget: { min: 100, max: 10000 },
+  halfHalfCooldownSec: { min: 0, max: 300 },
+} as const;
+
 export const DEFAULT_SETTINGS: GameSettings = {
   ops: ["add", "mul"],
   limit1: 9,
