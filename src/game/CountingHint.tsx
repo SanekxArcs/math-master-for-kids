@@ -36,7 +36,7 @@ const DOT_CLASS: Record<DotState, string> = {
 };
 
 function dotSize(total: number): string {
-  if (total <= 20) return "size-6";
+  if (total <= 20) return "size-6 flat:size-4";
   if (total <= 50) return "size-4";
   if (total <= 100) return "size-3";
   return "size-2.5";
@@ -132,8 +132,8 @@ export function CountingHint({ op, a, b }: CountingHintProps) {
   ).map((block) => chunk(block, 10));
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-lg bg-muted/50 p-3">
+    <div className="space-y-3 short:space-y-2 flat:space-y-2">
+      <div className="rounded-lg bg-muted/50 p-3 short:p-2 flat:p-1.5">
         <div
           className="flex flex-wrap items-start justify-center gap-4"
           role="img"
@@ -185,10 +185,12 @@ export function CountingHint({ op, a, b }: CountingHintProps) {
         </div>
       </div>
 
+      {/* With little height the count and the button share a row. */}
+      <div className="space-y-3 short:flex short:items-start short:gap-2 short:space-y-0 flat:flex flat:items-start flat:gap-2 flat:space-y-0">
       {/* Fixed height, as in the groups picture, so nothing jumps. The step
           ("+10", "−1") pops beside the total so the child hears the jump and
           the landing: "thirty-four… plus ten… forty-four". */}
-      <div className="flex h-8 items-center justify-center gap-2">
+      <div className="flex h-8 items-center justify-center gap-2 short:flex-1 short:empty:hidden flat:flex-1 flat:empty:hidden">
         {step !== null && (
           <>
             <motion.p
@@ -196,7 +198,7 @@ export function CountingHint({ op, a, b }: CountingHintProps) {
               initial={{ scale: 1.3 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", stiffness: 400, damping: 18 }}
-              className="font-display text-xl font-black tabular-nums text-primary"
+              className="whitespace-nowrap font-display text-xl font-black tabular-nums text-primary flat:text-lg"
             >
               {op === "sub"
                 ? t("leftTotal", { total: running })
@@ -225,11 +227,11 @@ export function CountingHint({ op, a, b }: CountingHintProps) {
       </div>
 
       {countable && (
-        <div className="flex justify-center">
+        <div className="flex justify-center short:ml-auto flat:ml-auto">
           <button
             type="button"
             onClick={() => (counting ? stop() : setStep(0))}
-            className="flex items-center gap-2 rounded-full border-b-4 border-black/20 bg-linear-to-b from-primary to-primary/80 px-4 py-2 text-xs font-black uppercase tracking-widest text-primary-foreground shadow-sm transition-[translate,border-width] active:translate-y-0.5 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
+            className="flex min-h-9 items-center gap-2 rounded-full border-b-4 border-black/20 bg-linear-to-b from-primary to-primary/80 px-4 py-2 text-xs font-black uppercase tracking-widest short:tracking-normal flat:tracking-normal text-primary-foreground shadow-sm transition-[translate,border-width] active:translate-y-0.5 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
           >
             {counting ? (
               <Square className="size-3.5" aria-hidden />
@@ -239,11 +241,12 @@ export function CountingHint({ op, a, b }: CountingHintProps) {
             {counting
               ? t("stopCounting")
               : finished
-                ? t("countAgain")
+                ? <span className="short:sr-only flat:sr-only">{t("countAgain")}</span>
                 : t(op === "add" ? "countOn" : "takeAway")}
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 }

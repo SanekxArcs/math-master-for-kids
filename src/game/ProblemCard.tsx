@@ -59,8 +59,8 @@ export const ProblemCard = memo(function ProblemCard({
     <section
       data-verdict={verdict ?? undefined}
       className={cn(
-        "problem-card relative z-10 rounded-xl border bg-card/85 px-4 shadow-[0_12px_32px_-16px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md",
-        compact ? "py-3" : "py-8 short:py-2",
+        "problem-card relative flat:col-start-1 flat:row-start-3 z-10 rounded-xl border bg-card/85 px-4 shadow-[0_12px_32px_-16px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md",
+        compact ? "py-3 flat:py-2" : "py-8 short:py-2 flat:row-span-2 flat:self-center flat:py-2",
         verdict === "correct" && "border-correct/60 ring-4 ring-correct/20",
         verdict === "wrong" && "border-wrong/50 ring-4 ring-wrong/15",
         !verdict && "border-border/70",
@@ -69,7 +69,7 @@ export const ProblemCard = memo(function ProblemCard({
       <div
         className={cn(
           "relative flex items-center justify-center gap-[0.25em] font-display font-black leading-none tabular-nums tracking-tight",
-          compact ? "text-4xl" : "text-[clamp(2.25rem,10vw,4.5rem)]",
+          compact ? "text-4xl flat:text-3xl" : "text-[clamp(2.25rem,10vw,4.5rem)] flat:text-[clamp(2rem,5vw,3rem)]",
         )}
       >
         {/* Keyed, so the heading remounts in the same frame as the tiles and

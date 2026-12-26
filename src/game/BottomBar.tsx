@@ -18,24 +18,30 @@ import { cn } from "@/lib/utils";
 export function BottomBar({
   children,
   className,
+  rail = false,
 }: {
   children: React.ReactNode;
   /** Overrides the column layout; three equal columns by default. */
   className?: string;
+  /** On a phone held sideways, stand along the right edge instead of the bottom. */
+  rail?: boolean;
 }) {
   return (
     <motion.nav
       initial={{ y: 90, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ type: "spring", stiffness: 260, damping: 24, delay: 0.1 }}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4"
       // Floats clear of the edge, and of the iOS home indicator below it.
-      style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
+      className={cn(
+        "pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]",
+        rail && "flat:inset-y-0 flat:left-auto flat:py-2 flat:pl-0 flat:pr-[calc(env(safe-area-inset-right)+0.5rem)]",
+      )}
     >
       <div
         className={cn(
           "pointer-events-auto relative mx-auto grid w-full max-w-136 grid-cols-3 items-center gap-3 rounded-xl border border-border/70 bg-card/85 px-3 py-2 shadow-[0_-4px_32px_-14px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md",
           className,
+          rail && "flat:flex flat:h-full flat:w-16 flat:flex-col flat:justify-between flat:gap-1 flat:px-1 flat:py-1.5",
         )}
       >
         <span

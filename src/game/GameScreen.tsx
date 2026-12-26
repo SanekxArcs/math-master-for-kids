@@ -385,7 +385,7 @@ export function GameScreen({
   };
 
   return (
-    <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 px-4 pb-28 pt-5 short:gap-2 short:pb-21 short:pt-3 wide:max-w-5xl wide:gap-3 wide:pb-24 wide:pt-3">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-5 px-4 pb-28 pt-5 short:gap-2 short:pb-21 short:pt-3 wide:max-w-5xl wide:gap-3 wide:pb-24 wide:pt-3 flat:grid flat:max-w-5xl flat:grid-cols-[minmax(15.5rem,1fr)_minmax(0,1fr)] flat:grid-rows-[auto_auto_auto_1fr] flat:gap-x-3 flat:gap-y-2 flat:py-2 flat:pl-[calc(env(safe-area-inset-left)+0.75rem)] flat:pr-[calc(env(safe-area-inset-right)+5.25rem)]">
       <div className="fixed inset-0 -z-10">
         <WelcomeBackdrop still />
       </div>
@@ -413,7 +413,7 @@ export function GameScreen({
           pet's encouragement, "awake!", a tip. Away while the picture hint is
           open, when every row of the screen is needed. */}
       {!hintOpen && (
-        <div className="relative">
+        <div className="relative flat:col-start-1 flat:row-start-2">
           <DailyStreak stable={stable} onClick={() => showRewards(true)} />
           <PetEncouragement
             outcome={outcome}
@@ -423,7 +423,7 @@ export function GameScreen({
           {note && (
             <p
               role="status"
-              className="pop-in pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-center gap-2 rounded-xl border border-combo/50 bg-card px-3 py-1.5 font-display text-sm font-black leading-snug shadow-md short:py-0.5"
+              className="pop-in pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-9 items-center gap-2 rounded-xl border border-combo/50 bg-card px-3 py-1.5 font-display text-sm font-black leading-snug shadow-md short:py-0.5 flat:text-xs"
             >
               <NoteIcon icon={note.icon} />
               {note.text}
@@ -437,7 +437,7 @@ export function GameScreen({
           riding at the top with dead space below. */}
       <div
         className={cn(
-          "flex flex-1 flex-col justify-center gap-6 short:gap-4 wide:grid wide:grid-cols-2 wide:content-center wide:items-center wide:gap-5",
+          "flex flex-1 flex-col justify-center gap-6 short:gap-4 wide:grid wide:grid-cols-2 wide:content-center wide:items-center wide:gap-5 flat:contents",
           hintOpen && "justify-start gap-5",
         )}
       >
@@ -455,7 +455,7 @@ export function GameScreen({
       {/* With the picture open the keypad makes room for it: a child counts
           first and types after. Tiles fold into one row instead. */}
       {!(hintOpen && state.question.mode === "type") && (
-        <section>
+        <section className={hintOpen ? "flat:col-start-1 flat:row-start-4" : "flat:col-start-2 flat:row-span-full flat:flex flat:items-center"}>
           {state.question.mode === "type" ? (
             <Numpad
               value={state.typed}
@@ -484,13 +484,13 @@ export function GameScreen({
       {hintOpen && (
         <section
           key={state.questionId}
-          className={cn("pop-in space-y-3 wide:col-start-2 wide:row-start-1", state.question.mode === "choice" && "wide:row-span-2")}
+          className={cn("pop-in space-y-3 wide:col-start-2 wide:row-start-1 flat:contents", state.question.mode === "choice" && "wide:row-span-2")}
         >
           {/* Keyed per question: a new problem gets a fresh panel rather than
               inheriting a half-finished count from the previous one. */}
           <HintPanel problem={problem} onClose={() => setHintFor(null)} />
           {state.question.mode === "type" && (
-            <button type="button" onClick={() => setHintFor(null)} className={primaryActionClass}>
+            <button type="button" onClick={() => setHintFor(null)} className={cn(primaryActionClass, "short:py-2 short:text-base flat:col-start-1 flat:row-start-4 flat:self-start")}>
               {t("backToKeypad")}
             </button>
           )}
@@ -667,7 +667,7 @@ export function GameScreen({
         )}
       </AnimatePresence>
 
-      <BottomBar className="grid-cols-[1fr_auto_auto_auto_1fr] gap-2 max-[420px]:gap-1 sm:gap-3">
+      <BottomBar rail className="grid-cols-[1fr_auto_auto_auto_1fr] gap-2 max-[420px]:gap-1 sm:gap-3">
         {/* One quiet button for everything that is not playing, well away from
             the buttons a child is meant to use. */}
         <button
@@ -675,7 +675,7 @@ export function GameScreen({
           onClick={() => showMenu(true)}
           aria-label={t("menu")}
           title={t("menu")}
-          className={cn(dockIconClass, "justify-self-start bg-muted/70")}
+          className={cn(dockIconClass, "shrink-0 justify-self-start bg-muted/70")}
         >
           <Menu className="size-5" aria-hidden />
         </button>
@@ -704,11 +704,11 @@ export function GameScreen({
             Raised out of the dock like a console's centre button, with the pet
             living in it and a pause badge to say what a tap does. One that
             needs care wiggles, and gets a dot — a nudge that needs no reading. */}
-        <div className="relative -my-5 size-18 justify-self-center">
+        <div className="relative -my-5 size-18 justify-self-center flat:my-0 flat:size-14">
         <Link
           to="/pets"
           aria-label={t("pauseAndPets")}
-          className="relative flex size-18 items-center justify-center rounded-full border-b-4 border-black/15 bg-linear-to-b from-secondary to-accent shadow-[0_8px_18px_-6px_var(--primary)] ring-4 ring-card transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-95 active:border-b-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="relative flex size-full items-center justify-center rounded-full border-b-4 border-black/15 bg-linear-to-b from-secondary to-accent shadow-[0_8px_18px_-6px_var(--primary)] ring-4 ring-card transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-95 active:border-b-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <span className={cn("flex", needy && !asleep ? "loop-wiggle" : !asleep && shown?.alive !== false && "loop-bob")}>
             {/* Keyed on the mood so waking up is a pop, not a quiet swap. */}
@@ -716,7 +716,7 @@ export function GameScreen({
               <PetArt
                 species={shown?.species ?? "horse"}
                 mood={shown ? shownMood(stable, shown) : "ok"}
-                className="size-12"
+                className="size-12 flat:size-10"
               />
             </span>
           </span>

@@ -53,7 +53,7 @@ export function VisualHint({ hint, mode, litGroups = null }: VisualHintProps) {
   if (perGroup === 0) {
     return (
       <div
-        className="flex flex-wrap items-start justify-center gap-2"
+        className="flex flex-wrap items-start justify-center gap-2 flat:gap-1.5"
         role="img"
         aria-label={t("groupsOfNothing", { groups })}
       >
@@ -93,7 +93,7 @@ export function VisualHint({ hint, mode, litGroups = null }: VisualHintProps) {
 
   return (
     <div
-      className="flex flex-wrap items-start justify-center gap-2"
+      className="flex flex-wrap items-start justify-center gap-2 flat:gap-1.5"
       role="img"
       aria-label={
         litGroups === null
@@ -117,7 +117,7 @@ export function VisualHint({ hint, mode, litGroups = null }: VisualHintProps) {
               : { type: "spring", stiffness: 300, damping: 20 }
           }
           className={cn(
-            "relative rounded-xl border-2 bg-card p-2 shadow-sm transition-colors",
+            "relative rounded-xl border-2 bg-card p-2 short:p-1.5 flat:p-1.5 shadow-sm transition-colors",
             litGroups !== null && groupIndex < litGroups ? "border-primary/60" : "border-primary/20",
             mode === "boxes" && "grid gap-1",
             mode === "rows" && "flex w-12 flex-col gap-1",
@@ -152,7 +152,7 @@ export function VisualHint({ hint, mode, litGroups = null }: VisualHintProps) {
               transition={{ delay: groupIndex * 0.05 + markIndex * 0.015 }}
               className={cn(
                 "bg-primary/70",
-                mode === "boxes" && "size-3 rounded",
+                mode === "boxes" && "size-3 rounded short:size-2.5 flat:size-2",
                 mode === "rows" && "h-1.5 w-full rounded-full",
                 mode === "columns" && "h-full w-1.5 rounded-full",
               )}

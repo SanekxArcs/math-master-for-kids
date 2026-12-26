@@ -28,7 +28,7 @@ export function Numpad({ value, revealed, onDigit, onBackspace, onSubmit, onNext
   const disabled = revealed;
 
   return (
-    <div className="grid grid-cols-3 gap-x-2.5 gap-y-3.5 sm:gap-x-3 sm:gap-y-4 short:gap-y-2.5">
+    <div className="grid grid-cols-3 gap-x-2.5 gap-y-3.5 sm:gap-x-3 sm:gap-y-4 short:gap-y-2.5 flat:h-full flat:max-h-80 flat:w-full flat:auto-rows-fr flat:gap-y-2.5 flat:pb-1.5">
       {KEYS.map((key, i) => (
         <NumKey key={key} index={i} label={key} disabled={disabled} onClick={() => onDigit(key)} />
       ))}
@@ -97,7 +97,7 @@ function NumKey({
       className={cn(
         // 64px minimum target: a seven-year-old's aim on a moving tablet. A short
         // phone gives up some of it (never below 44px) so every key clears the dock.
-        "answer-tile flex min-h-16 short:min-h-[max(2.75rem,8dvh)] items-center justify-center font-display text-3xl font-black tabular-nums",
+        "answer-tile flex min-h-16 short:min-h-[max(2.75rem,8dvh)] flat:min-h-11 items-center justify-center font-display text-3xl font-black tabular-nums",
         "disabled:cursor-default",
       )}
       style={{ "--tile": TONE_HUE[tone], "--stagger": `${index * 0.025}s` } as CSSProperties}

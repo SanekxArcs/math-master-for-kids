@@ -41,14 +41,14 @@ export function GameHud({ score, difficulty, level, coins, prestigeLevels = 0, o
   const pulse = useAnswerPulse(score);
 
   return (
-    <header className="sticky top-3 z-30 overflow-hidden rounded-xl border border-border/70 bg-card/85 shadow-[0_12px_32px_-14px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md">
+    <header className="sticky top-3 z-30 flat:static flat:col-start-1 flat:row-start-1 overflow-hidden rounded-xl border border-border/70 bg-card/85 shadow-[0_12px_32px_-14px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md">
       {/* A hairline of light along the top edge, the way a real game panel catches it. */}
       <span
         className="pointer-events-none absolute inset-x-6 top-0 h-px bg-linear-to-r from-transparent via-primary/50 to-transparent"
         aria-hidden
       />
 
-      <div className="flex flex-col gap-3 px-4 pb-3 pt-3 short:gap-2 short:pb-2 short:pt-2">
+      <div className="flex flex-col gap-3 px-4 pb-3 pt-3 short:gap-2 short:pb-2 short:pt-2 flat:gap-1.5 flat:px-3 flat:pb-2 flat:pt-2">
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
           <LevelBadge level={level} onClick={onLevelClick} className="justify-self-start" />
           <ComboMeter score={score} difficulty={difficulty} />
@@ -62,8 +62,8 @@ export function GameHud({ score, difficulty, level, coins, prestigeLevels = 0, o
                 <CoinIcon className="size-7 shrink-0" />
                 <span className="truncate font-display text-lg font-black leading-none tabular-nums"><Rolling value={coins} ms={900} lang={lang} /></span>
               </span>
-              <span className="flex shrink-0 items-center gap-1 border-l border-border pl-2 text-primary">
-                <Sparkles className="hidden size-3 shrink-0 min-[400px]:block" aria-hidden="true" />
+              <span className="flex shrink-0 items-center gap-1 border-l border-border pl-2 text-primary flat:max-[700px]:hidden">
+                <Sparkles className="hidden size-3 shrink-0 min-[400px]:block flat:hidden!" aria-hidden="true" />
                 <span className="font-display text-xs font-black tabular-nums">{multiplierLabel(prestigeLevels)}</span>
               </span>
             </button>

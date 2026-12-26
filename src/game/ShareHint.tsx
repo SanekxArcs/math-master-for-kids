@@ -34,28 +34,28 @@ export function ShareHint({ hint, round }: ShareHintProps) {
   return (
     <LayoutGroup id={scope}>
       <div
-        className="flex flex-col items-center gap-4"
+        className="flex flex-col items-center gap-4 short:gap-2 flat:gap-2"
         role="img"
         aria-label={t("eachGets", { total: rounds })}
       >
         {/* The pile, in rows of ten. Fixed width so it shrinks from the end
             rather than reflowing as dots leave. */}
-        <div className="flex min-h-3 w-[9.75rem] flex-wrap gap-1">
+        <div className="flex min-h-3 w-[9.75rem] short:w-[8.5rem] flat:w-[7.25rem] flex-wrap gap-1">
           {Array.from({ length: left }, (_, k) => (
             <motion.span
               key={k}
               layoutId={`${scope}-${k}`}
-              className="size-3 rounded bg-primary/70"
+              className="size-3 rounded bg-primary/70 short:size-2.5 flat:size-2"
             />
           ))}
         </div>
 
-        <div className="flex flex-wrap items-start justify-center gap-2">
+        <div className="flex flex-wrap items-start justify-center gap-2 flat:gap-1.5">
           {Array.from({ length: groups }, (_, g) => (
             <div
               key={g}
               className={cn(
-                "grid gap-1 rounded-xl border-2 bg-card p-2 shadow-sm transition-colors",
+                "grid gap-1 rounded-xl border-2 bg-card p-2 short:p-1.5 flat:p-1.5 shadow-sm transition-colors",
                 rounds === perGroup ? "border-correct/60" : "border-primary/20",
               )}
               style={{ gridTemplateColumns: `repeat(${Math.min(perGroup, 5)}, minmax(0, 1fr))` }}
@@ -68,10 +68,10 @@ export function ShareHint({ hint, round }: ShareHintProps) {
                     key={r}
                     layoutId={dotId(r, g)}
                     transition={{ type: "spring", stiffness: 240, damping: 22, delay: g * 0.04 }}
-                    className="size-3 rounded bg-primary/70"
+                    className="size-3 rounded bg-primary/70 short:size-2.5 flat:size-2"
                   />
                 ) : (
-                  <span key={r} className="size-3 rounded border border-dashed border-primary/25" />
+                  <span key={r} className="size-3 rounded border border-dashed border-primary/25 short:size-2.5 flat:size-2" />
                 ),
               )}
             </div>

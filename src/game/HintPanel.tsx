@@ -35,13 +35,13 @@ export function HintPanel({ problem, onClose }: HintPanelProps) {
   const { op, a, b, hint } = problem;
 
   return (
-    <div className="space-y-3 rounded-xl border border-border/70 bg-card/85 p-4 shadow-[0_12px_32px_-16px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md">
-      <header className="flex items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+    <div className="space-y-3 rounded-xl border border-border/70 bg-card/85 p-4 short:space-y-2 short:p-3 flat:col-start-2 flat:row-span-full flat:max-h-[calc(100dvh-1rem)] flat:space-y-2 flat:self-start flat:overflow-y-auto flat:p-2.5 shadow-[0_12px_32px_-16px_oklch(0.4_0.16_295/0.45)] backdrop-blur-md">
+      <header className="flex items-center gap-3 short:gap-1 flat:gap-1">
+        <span className="flex short:hidden flat:hidden size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Lightbulb className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+          <p className="text-xs font-black uppercase tracking-widest text-muted-foreground short:tracking-normal flat:tracking-normal">
             {t("pictureHint")}
           </p>
           {/* Named, with the sum spelled out: "3 groups of 4" is the sentence
@@ -132,8 +132,8 @@ function GroupsHint({ hint, op }: { hint: HintModel; op: "mul" | "div" }) {
   const multiples = Array.from({ length: op === "mul" ? (step ?? 0) : 0 }, (_, i) => (i + 1) * perGroup);
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-lg bg-muted/50 p-3">
+    <div className="space-y-3 short:space-y-2 flat:space-y-2">
+      <div className="rounded-lg bg-muted/50 p-3 short:p-2 flat:p-1.5">
         {op === "div" && step !== null ? (
           <ShareHint hint={hint} round={step} />
         ) : (
@@ -141,9 +141,11 @@ function GroupsHint({ hint, op }: { hint: HintModel; op: "mul" | "div" }) {
         )}
       </div>
 
+      {/* With little height the count and the buttons share a row. */}
+      <div className="space-y-3 short:flex short:items-start short:gap-2 short:space-y-0 flat:flex flat:items-start flat:gap-2 flat:space-y-0">
       {/* Never unmounted between steps: an exit animation would make it blink
           out and land a beat behind the dots it is counting. */}
-      <div className="flex min-h-8 flex-wrap items-center justify-center gap-1.5">
+      <div className="flex min-h-8 flex-wrap items-center justify-center gap-1.5 short:flex-1 short:empty:hidden flat:flex-1 flat:empty:hidden">
         {op === "mul" &&
           multiples.map((value, i) => {
             const latest = i === multiples.length - 1;
@@ -167,7 +169,7 @@ function GroupsHint({ hint, op }: { hint: HintModel; op: "mul" | "div" }) {
             );
           })}
         {op === "mul" && finished && (
-          <span className="ml-1 font-display text-lg font-black text-correct">
+          <span className="ml-1 whitespace-nowrap font-display text-lg font-black text-correct">
             {t("countedTotal", { total })}
           </span>
         )}
@@ -178,7 +180,7 @@ function GroupsHint({ hint, op }: { hint: HintModel; op: "mul" | "div" }) {
             animate={{ scale: 1 }}
             transition={{ type: "spring", stiffness: 400, damping: 18 }}
             className={cn(
-              "font-display text-xl font-black tabular-nums",
+              "font-display text-xl font-black tabular-nums short:text-lg flat:text-base",
               finished ? "text-correct" : "text-primary",
             )}
           >
@@ -187,12 +189,12 @@ function GroupsHint({ hint, op }: { hint: HintModel; op: "mul" | "div" }) {
         )}
       </div>
 
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-2 short:ml-auto short:flex-nowrap flat:ml-auto flat:flex-nowrap">
         {animatable && (
           <button
             type="button"
             onClick={() => (running ? stop() : setStep(0))}
-            className="flex items-center gap-2 rounded-full border-b-4 border-black/20 bg-linear-to-b from-primary to-primary/80 px-4 py-2 text-xs font-black uppercase tracking-widest text-primary-foreground shadow-sm transition-[translate,border-width] active:translate-y-0.5 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
+            className="flex min-h-9 items-center gap-2 rounded-full border-b-4 border-black/20 bg-linear-to-b from-primary to-primary/80 px-4 py-2 text-xs font-black uppercase tracking-widest short:tracking-normal flat:tracking-normal text-primary-foreground shadow-sm transition-[translate,border-width] active:translate-y-0.5 active:border-b-2 focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
           >
             {running ? (
               <Square className="size-3.5" aria-hidden />
@@ -203,10 +205,10 @@ function GroupsHint({ hint, op }: { hint: HintModel; op: "mul" | "div" }) {
               ? t("stopCounting")
               : op === "mul"
                 ? finished
-                  ? t("countAgain")
+                  ? <span className="short:sr-only flat:sr-only">{t("countAgain")}</span>
                   : t("countTogether")
                 : finished
-                  ? t("shareAgain")
+                  ? <span className="short:sr-only flat:sr-only">{t("shareAgain")}</span>
                   : t("shareOut")}
           </button>
         )}
@@ -220,9 +222,10 @@ function GroupsHint({ hint, op }: { hint: HintModel; op: "mul" | "div" }) {
             className="flex items-center gap-2 rounded-full border-b-2 border-black/10 bg-secondary px-4 py-2 text-xs font-black uppercase tracking-widest text-secondary-foreground transition-[translate] active:translate-y-px focus-visible:ring-4 focus-visible:ring-ring focus-visible:outline-none"
           >
             <RefreshCw className="size-3.5" aria-hidden />
-            {t("changeView")}
+            <span className="short:sr-only flat:sr-only">{t("changeView")}</span>
           </button>
         )}
+      </div>
       </div>
     </div>
   );

@@ -25,7 +25,7 @@ export function ComboMeter({ score, difficulty }: { score: ScoreState; difficult
       {inBadRun ? `−${penaltyFor(score.badStreak + 1, difficulty)}` : `×${multiplier}`}
     </span>
     {inBadRun ? <span className="sr-only">{t("comboPenaltyLabel")}</span> : <>
-      <span className="hidden items-center gap-1 whitespace-nowrap text-[10px] font-bold tabular-nums text-muted-foreground min-[400px]:flex" aria-label={hint}>
+      <span className="hidden items-center gap-1 whitespace-nowrap text-[10px] font-bold tabular-nums text-muted-foreground min-[400px]:flex flat:hidden!" aria-label={hint}>
         {target === null ? t("comboMaxLabel") : <>{score.goodStreak}/{target}<ArrowRight className="size-2.5" aria-hidden="true" />×{multiplier + 1}</>}
       </span>
       <div className="absolute inset-x-3 bottom-1 h-0.5 overflow-hidden rounded-full bg-border" role="progressbar"
